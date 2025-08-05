@@ -4,9 +4,8 @@ import json
 
 # 设置基本环境变量
 
-from src.neocorrag.NeocorRAG import NeocorRAG
-from src.neocorrag.utils.misc_utils import string_to_bool, compute_mdhash_id
-from src.neocorrag.utils.config_utils import BaseConfig
+from src.neocorrag import NeocorRAG
+from src.neocorrag import BaseConfig
 
 import argparse
 
