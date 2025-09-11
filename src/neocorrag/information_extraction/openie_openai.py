@@ -13,43 +13,43 @@ from ..llm.openai_gpt import CacheOpenAI
 
 logger = get_logger(__name__)
 
-# 定义文本块信息的类型字典
+# Define type dictionary for text chunk information
 class ChunkInfo(TypedDict):
-    num_tokens: int  # 文本块中的token数量
-    content: str     # 文本块的内容
-    chunk_order: List[Tuple]  # 文本块的顺序信息
-    full_doc_ids: List[str]   # 完整文档的ID列表
+    num_tokens: int  # Number of tokens in text chunk
+    content: str     # Content of text chunk
+    chunk_order: List[Tuple]  # Order information of text chunk
+    full_doc_ids: List[str]   # List of complete document IDs
 
-# 定义LLM输入的数据类
+# Define data class for LLM input
 @dataclass
 class LLMInput:
-    chunk_id: str           # 文本块的ID
-    input_message: List[Dict]  # 输入消息列表
+    chunk_id: str           # ID of text chunk
+    input_message: List[Dict]  # Input message list
 
-# 从LLM响应中提取命名实体的辅助函数
+# Helper function to extract named entities from LLM response
 def _extract_ner_from_response(real_response):
     """
-    从LLM响应中提取命名实体，支持多种响应格式
+    Extract named entities from LLM response, supports multiple response formats
     
-    参数:
-        real_response: LLM的原始响应
+    Args:
+        real_response: Original LLM response
         
-    返回:
-        List[str]: 提取到的命名实体列表
+    Returns:
+        List[str]: List of extracted named entities
     """
     try:
-        # 方法1: 尝试匹配包含named_entities的JSON对象
+        # Method 1: Try to match JSON object containing named_entities
         pattern = r'\{[^{}]*"named_entities"\s*:\s*\[[^\]]*\][^{}]*\}'
         match = re.search(pattern, real_response, re.DOTALL)
         if match:
             return eval(match.group())["named_entities"]
         
-        # 方法2: 尝试匹配任何JSON数组格式的响应
-        # 查找可能的JSON数组模式
+        # Method 2: Try to match any JSON array format response
+        # Find possible JSON array patterns
         array_pattern = r'\[[^\]]*"[^"]*"[^\]]*\]'
         array_matches = re.findall(array_pattern, real_response)
         if array_matches:
-            # 尝试解析第一个找到的数组
+            # Try to parse the first found array
             for array_str in array_matches:
                 try:
                     entities = eval(array_str)
@@ -58,9 +58,9 @@ def _extract_ner_from_response(real_response):
                 except:
                     continue
         
-        # 方法3: 尝试解析整个响应为JSON
+        # Method 3: Try to parse entire response as JSON
         try:
-            # 清理响应，移除可能的markdown格式
+            # Clean response, remove possible markdown format
             cleaned_response = real_response.strip()
             if cleaned_response.startswith('```json'):
                 cleaned_response = cleaned_response[7:]
@@ -70,15 +70,15 @@ def _extract_ner_from_response(real_response):
             
             parsed_json = json.loads(cleaned_response)
             
-            # 检查是否有named_entities字段
+            # Check if there is named_entities field
             if isinstance(parsed_json, dict) and "named_entities" in parsed_json:
                 return parsed_json["named_entities"]
             
-            # 检查是否直接是实体列表
+            # Check if it's directly an entity list
             if isinstance(parsed_json, list) and all(isinstance(e, str) for e in parsed_json):
                 return parsed_json
             
-            # 检查是否有其他可能的实体字段
+            # Check if there are other possible entity fields
             for key in parsed_json:
                 if isinstance(parsed_json[key], list) and all(isinstance(e, str) for e in parsed_json[key]):
                     return parsed_json[key]
@@ -86,24 +86,24 @@ def _extract_ner_from_response(real_response):
         except json.JSONDecodeError:
             pass
         
-        # 方法4: 使用正则表达式提取引号包围的实体
+        # Method 4: Use regex to extract entities surrounded by quotes
         entity_pattern = r'"([^"]+)"'
         entities = re.findall(entity_pattern, real_response)
         if entities:
-            # 过滤掉一些常见的非实体词
+            # Filter out some common non-entity words
             filtered_entities = []
             for entity in entities:
-                # 过滤掉太短的实体和常见的非实体词
+                # Filter out entities that are too short and common non-entity words
                 if len(entity) > 1 and entity.lower() not in ['the', 'and', 'or', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by']:
                     filtered_entities.append(entity)
             return filtered_entities
         
-        # 如果所有方法都失败，返回空列表
-        logger.warning(f"无法从响应中提取命名实体: {real_response[:200]}...")
+        # If all methods fail, return empty list
+        logger.warning(f"Unable to extract named entities from response: {real_response[:200]}...")
         return []
         
     except Exception as e:
-        logger.error(f"提取命名实体时发生错误: {e}")
+        logger.error(f"Error occurred while extracting named entities: {e}")
         return []
 
 class OpenIE:
@@ -111,7 +111,7 @@ class OpenIE:
     OpenIE类：用于执行开放信息抽取，包括命名实体识别和三元组抽取
     """
     def __init__(self, llm_model: CacheOpenAI):
-        # 初始化提示模板管理器
+        # Initialize prompt template manager
         self.prompt_template_manager = PromptTemplateManager(role_mapping={"system": "system", "user": "user", "assistant": "assistant"})
         self.llm_model = llm_model
 
@@ -126,7 +126,7 @@ class OpenIE:
         返回:
             NerRawOutput: 包含识别出的实体和元数据的输出对象
         """
-        # 预处理：准备NER提示
+        # Preprocess: prepare NER prompt
         if type == "query":
             ner_input_message = self.prompt_template_manager.render(name='ner_query', query=passage)
         else:
@@ -138,22 +138,22 @@ class OpenIE:
         
         for attempt in range(max_retries + 1):
             try:
-                # 调用LLM进行推理
+                # Call LLM for inference
                 raw_response, metadata, cache_hit = self.llm_model.infer(
                     messages=ner_input_message,
                 )
                 metadata['cache_hit'] = cache_hit
-                # 处理长度限制导致的截断响应
+                # Handle truncated response due to length limit
                 if metadata['finish_reason'] == 'length':
                     real_response = fix_broken_generated_json(raw_response)
                 else:
                     real_response = raw_response
-                # 提取实体并去重
+                # Extract entities and deduplicate
                 logger.info(f"real_reponse:{real_response}")
                 extracted_entities = _extract_ner_from_response(real_response)
                 unique_entities = list(dict.fromkeys(extracted_entities))
                 
-                # 如果成功解析，直接返回
+                # Return directly if parsing successful
                 return NerRawOutput(
                     chunk_id=chunk_key,
                     response=raw_response,
@@ -162,7 +162,7 @@ class OpenIE:
                 )
 
             except Exception as e:
-                # 异常处理：记录错误并决定是否重试
+                # Exception handling: log error and decide whether to retry
                 if attempt < max_retries:
                     logger.warning(f"NER failed for chunk {chunk_key}, attempt {attempt + 1}/{max_retries + 1}. Error: {e}")
                     continue

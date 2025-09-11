@@ -10,9 +10,9 @@ import igraph as ig
 from collections import defaultdict
 
 
-from .graph_constrained_decoding.constrained_generate_api import  gcd_prediction
-from .graph_constrained_decoding.llms import BaseLanguageModel, get_registed_model
-from .graph_constrained_decoding.qa_prompt_builder import PathGenerationWithAnswerPromptBuilder
+from .constrained_decoding.constrained_generate_api import Reretrieval_prediction
+from .constrained_decoding.llms import BaseLanguageModel, get_registed_model
+from .constrained_decoding.qa_prompt_builder import PathGenerationWithAnswerPromptBuilder
 from .llm import _get_llm_class, BaseLLM
 from .embedding_model import _get_embedding_model_class, BaseEmbeddingModel
 from .embedding_store import EmbeddingStore
@@ -23,8 +23,8 @@ from .evaluation.qa_eval import QAExactMatch, QAF1Score
 from .llm.vllm_offline import VLLMOffline
 from .prompts.linking import get_query_instruction
 from .prompts.prompt_template_manager import PromptTemplateManager
-from neocorrag.utils.rerank import  DSPyPathFilter
-from neocorrag.utils.rerank_filter import DSPyFilter
+from src.neocorrag.utils.rerank import  DSPyPathFilter
+from src.neocorrag.utils.rerank_filter import DSPyFilter
 from .utils.misc_utils import *
 from .utils.embed_utils import retrieve_knn
 # from .utils.typing import Triple
@@ -115,7 +115,7 @@ class NeocorRAG:
 
         # TODO 初始化语言模型，使用的最后生成的模型
         self.llm_model: BaseLLM = _get_llm_class(self.global_config)
-        self.gcd_llm_model :BaseLanguageModel
+        self.Reretrieval_llm_model :BaseLanguageModel
 
         # 创建专门用于图构建的配置
         graph_config = BaseConfig()
@@ -650,7 +650,7 @@ class NeocorRAG:
                 如果启用了问答(QA)答案评估，则需要。默认为None。
             use_saved_retrieval (Optional[str]): 要使用的已保存检索结果的文件名。默认为None。
             test_LLM 测试生成使用的大模型
-            generate_method 生成大模型所使用的方法，若是gcd则进行约束编码
+            generate_method 生成大模型所使用的方法，若是Reretrieval则进行约束编码
 
 
         """
@@ -797,7 +797,7 @@ class NeocorRAG:
 
 
 
-    def qa(self, queries: List[QuerySolution],generate_method: str = 'default',input_builder=None,gcd_way='beam',gcd_model=None,reflection_qa_strategy=None) -> Tuple[List[QuerySolution], List[str], List[Dict], List[Any]]:
+    def qa(self, queries: List[QuerySolution],generate_method: str = 'default',input_builder=None,Reretrieval_way='beam',Reretrieval_model=None,Reretrieval_embedding=None) -> Tuple[List[QuerySolution], List[str], List[Dict], List[Any]]:
         """
         使用提供的查询解决方案集和语言模型执行问答(QA)推理。
 
@@ -813,21 +813,18 @@ class NeocorRAG:
                 - 与结果关联的元数据字典列表。
                 - 用于生成答案的prompt列表。
         """
-        # 使用配置中的默认值
-        if reflection_qa_strategy is None:
-            reflection_qa_strategy = getattr(self.global_config, 'reflection_qa_strategy', 'default_qa')
-        
-        # 初始化存储结构
-        all_gcd_results = []
+
+        reflection_qa_strategy = getattr(self.global_config, 'reflection_qa_strategy', 'default_qa')
+
         # 记录需要跳过的查询索引 - 确保在所有分支中都被定义
         skipped_query_indices = set()
 
         #TODO 步骤1:依据不同的方法去获取对应的完整的prompt
-        if generate_method == 'gcd':
-            #GCD 使用特定的编码模型
-            test_embedding_model_name = "/home/pengshiyao/RAG_X/RAG_platfrom/RAG_platfrom/rag/Model/bge-large-en-v1.5"
+        if generate_method == 'Reretrieval':
+            #Reretrieval 使用特定的编码模型
+            test_embedding_model_name = Reretrieval_embedding
             if self.embedding_model is None or test_embedding_model_name!=self.embedding_model.embedding_model_name:
-                logger.info(f"Initializing embedding model for GCD: {test_embedding_model_name}")
+                logger.info(f"Initializing embedding model for Reretrieval: {test_embedding_model_name}")
                 self.embedding_model = _get_embedding_model_class(
                     embedding_model_name=test_embedding_model_name)(global_config=self.global_config,
                                                                     embedding_model_name=test_embedding_model_name)
@@ -841,7 +838,7 @@ class NeocorRAG:
             query_to_passages = {}  # 记录每个query对应的passages
 
             for query_idx, query_solution in enumerate(queries):
-                retrieved_passages = query_solution.docs[:self.global_config.gcd_top_k]
+                retrieved_passages = query_solution.docs[:self.global_config.Reretrieval_top_k]
                 all_passages.update(retrieved_passages)
                 all_queries.add(query_solution.question)
                 query_to_passages[query_solution.question] = retrieved_passages
@@ -854,7 +851,7 @@ class NeocorRAG:
             
             # 如果启用动态搜索，则处理三元组向量化
             triple_embeddings_cache = None
-            if "dynamic_search" in self.global_config.gcd_methods:
+            if "dynamic_search" in self.global_config.Reretrieval_methods:
                 logger.info("启用动态搜索方法，开始处理三元组向量化...")
                 triple_embeddings_cache = self.process_triples_embedding(all_passage_triples, self.embedding_model)
 
@@ -862,22 +859,22 @@ class NeocorRAG:
             logger.info("批量处理queries的实体抽取...")
             all_query_entities_original, all_query_entities_with_relation = self.batch_get_query_entities(list(all_queries))
 
-            # TODO gcd的批处理现在有问题 根据qa_inference_mode决定是否使用批处理
+            # TODO Reretrieval的批处理现在有问题 根据qa_inference_mode决定是否使用批处理
             if self.global_config.qa_inference_mode == "batches":
-                all_gcd_results, skipped_query_indices = self.process_gcd_batch_mode(
+                all_Reretrieval_results, skipped_query_indices = self.process_Reretrieval_batch_mode(
                     queries, all_passage_triples, all_query_entities_original,
                     all_query_entities_with_relation, triple_embeddings_cache, input_builder
                         )
             else:
                 # 使用单个处理模式
-                all_gcd_results, skipped_query_indices = self.process_gcd_individual_mode(
+                all_Reretrieval_results, skipped_query_indices = self.process_Reretrieval_individual_mode(
                     queries, all_passage_triples, all_query_entities_original,
                     all_query_entities_with_relation, triple_embeddings_cache, input_builder
                 )
 
 
             # 步骤5.5: 进行路径-文档反射处理（如果启用）
-            if hasattr(self.global_config, 'enable_path_reflection') and self.global_config.enable_path_reflection and all_gcd_results:
+            if hasattr(self.global_config, 'enable_path_reflection') and self.global_config.enable_path_reflection and all_Reretrieval_results:
                 try:
                     logger.info("开始进行路径-文档反射处理...")
 
@@ -888,20 +885,20 @@ class NeocorRAG:
                     logger.info(f"反射参数: top_n={top_n}, reflect_way={reflect_way}")
 
                     # 执行路径-文档反射处理
-                    updated_gcd_results = self.reflect_paths_to_passages(
-                        all_gcd_results,
+                    updated_Reretrieval_results = self.reflect_paths_to_passages(
+                        all_Reretrieval_results,
                         top_n=top_n,
                         reflect_way=reflect_way
                     )
 
-                    # 更新all_gcd_results为反射后的结果，同时后续会将queries（query_solution）的一并替换
+                    # 更新all_Reretrieval_results为反射后的结果，同时后续会将queries（query_solution）的一并替换
                     # 确保无论哪种prompt都是使用反射后的passage
-                    all_gcd_results = updated_gcd_results
+                    all_Reretrieval_results = updated_Reretrieval_results
 
                     # 同步更新queries列表中的docs字段，确保数据一致性
                     logger.info("同步更新queries列表中的docs字段...")
                     question_to_reflected_passages = {}
-                    for result in all_gcd_results:
+                    for result in all_Reretrieval_results:
                         question = result.get("question", "")
                         reflected_passages = result.get("passage", [])
                         question_to_reflected_passages[question] = reflected_passages
@@ -924,7 +921,7 @@ class NeocorRAG:
                                 logger.warning(f"查询 '{question}' 的反射passages为空，保持原始docs")
                                 skipped_queries_count += 1
                         else:
-                            logger.warning(f"查询 '{question}' 在GCD结果中未找到，保持原始docs")
+                            logger.warning(f"查询 '{question}' 在Reretrieval结果中未找到，保持原始docs")
                             skipped_queries_count += 1
 
                     logger.info(f"数据同步完成: 成功更新 {updated_queries_count} 个查询，跳过 {skipped_queries_count} 个查询")
@@ -935,9 +932,9 @@ class NeocorRAG:
                     elif updated_queries_count < len(queries):
                         logger.info(f"部分查询已更新 ({updated_queries_count}/{len(queries)})，这是正常现象")
 
-                    # 保存反射后的GCD结果
+                    # 保存反射后的Reretrieval结果
                     reflection_suffix = f"reflected_{reflect_way}_top{top_n}"
-                    reflection_filename = f"gcd_results_{self.global_config.dataset}_{self.global_config.llm_name.split('/')[-1].replace('/', '_')}_{gcd_way}_{self.global_config.gcd_top_k}_{gcd_model.split('/')[-1].replace('/', '_')}_{reflection_suffix}.json"
+                    reflection_filename = f"Reretrieval_results_{self.global_config.dataset}_{self.global_config.llm_name.split('/')[-1].replace('/', '_')}_{Reretrieval_way}_{self.global_config.Reretrieval_top_k}_{Reretrieval_model.split('/')[-1].replace('/', '_')}_{reflection_suffix}.json"
                     reflection_save_path = os.path.join(self.global_config.save_dir, reflection_filename)
 
                     # 保存反射后的结果
@@ -953,7 +950,7 @@ class NeocorRAG:
                         return obj
 
                     save_data = {
-                        'gcd_results': convert_to_serializable(all_gcd_results),
+                        'Reretrieval_results': convert_to_serializable(all_Reretrieval_results),
                         'dataset': self.global_config.dataset,
                         'model_name': self.global_config.llm_name,
                         'timestamp': datetime.now().isoformat(),
@@ -975,33 +972,33 @@ class NeocorRAG:
             else:
                 if not hasattr(self.global_config, 'enable_path_reflection') or not self.global_config.enable_path_reflection:
                     logger.info("路径-文档反射处理功能已禁用")
-                elif not all_gcd_results:
-                    logger.info("没有GCD结果，跳过路径-文档反射处理")
+                elif not all_Reretrieval_results:
+                    logger.info("没有Reretrieval结果，跳过路径-文档反射处理")
 
-            # 步骤5: 保存所有gcd结果到本地文件
-            self.save_gcd_results(all_gcd_results, gcd_model, gcd_way)
+            # 步骤5: 保存所有Reretrieval结果到本地文件
+            self.save_Reretrieval_results(all_Reretrieval_results, Reretrieval_model, Reretrieval_way)
 
-            # 创建question到gcd_result的映射
-            question_to_gcd_result = {result.get("question"): result for result in all_gcd_results}
+            # 创建question到Reretrieval_result的映射
+            question_to_Reretrieval_result = {result.get("question"): result for result in all_Reretrieval_results}
 
             # 步骤5.6: 根据reflection_qa_strategy选择后续处理策略
-            if generate_method == 'gcd' and hasattr(self.global_config, 'enable_path_reflection') and self.global_config.enable_path_reflection and all_gcd_results:
+            if generate_method == 'Reretrieval' and hasattr(self.global_config, 'enable_path_reflection') and self.global_config.enable_path_reflection and all_Reretrieval_results:
                 logger.info(f"路径-文档反射处理完成，选择后续处理策略: {reflection_qa_strategy}")
                 
-                if reflection_qa_strategy == 'gcd_qa':
-                    logger.info("选择重新生成GCD策略，将使用反射后的文档重新进行GCD处理")
+                if reflection_qa_strategy == 'Reretrieval_qa':
+                    logger.info("选择重新生成Reretrieval策略，将使用反射后的文档重新进行Reretrieval处理")
                     
-                    # 重新进行GCD处理，使用反射后的文档
-                    all_gcd_results, skipped_query_indices = self.process_gcd_individual_mode(
+                    # 重新进行Reretrieval处理，使用反射后的文档
+                    all_Reretrieval_results, skipped_query_indices = self.process_Reretrieval_individual_mode(
                         queries, all_passage_triples, all_query_entities_original,
                         all_query_entities_with_relation, triple_embeddings_cache, input_builder
                     )
                     
-                    # 保存重新生成的GCD结果
-                    self.save_gcd_results(all_gcd_results, gcd_model, gcd_way+"_reflect")
-                    logger.info("重新生成GCD处理完成")
-                    # 步骤6: 构建包含推理路径的prompt,继续使用gcd方法
-                    all_qa_messages = self._build_qa_prompts(queries, all_gcd_results, skipped_query_indices,question_to_gcd_result)
+                    # 保存重新生成的Reretrieval结果
+                    self.save_Reretrieval_results(all_Reretrieval_results, Reretrieval_model, Reretrieval_way+"_reflect")
+                    logger.info("重新生成Reretrieval处理完成")
+                    # 步骤6: 构建包含推理路径的prompt,继续使用Reretrieval方法
+                    all_qa_messages = self._build_qa_prompts(queries, all_Reretrieval_results, skipped_query_indices,question_to_Reretrieval_result)
                 elif reflection_qa_strategy == 'default_qa':
                     logger.info("选择默认QA策略，将使用反射后的文档直接进行QA处理")
                     all_qa_messages = self._build_default_qa_prompts(queries)
@@ -1009,16 +1006,16 @@ class NeocorRAG:
                     logger.warning(f"未知的reflection_qa_strategy: {reflection_qa_strategy}，使用默认的default_qa策略")
                     all_qa_messages = self._build_default_qa_prompts(queries)
             else:
-                logger.info("没有启用路径-文档反射处理，将使用原始文档进行默认GCD QA处理")
-                # 步骤6: 构建包含推理路径的prompt,继续使用gcd方法
-                all_qa_messages = self._build_qa_prompts(queries, all_gcd_results, skipped_query_indices,
-                                                         question_to_gcd_result)
+                logger.info("没有启用路径-文档反射处理，将使用原始文档进行默认Reretrieval QA处理")
+                # 步骤6: 构建包含推理路径的prompt,继续使用Reretrieval方法
+                all_qa_messages = self._build_qa_prompts(queries, all_Reretrieval_results, skipped_query_indices,
+                                                         question_to_Reretrieval_result)
 
         else:
-            # 对于非GCD方法，直接构建默认QA prompts
+            # 对于非Reretrieval方法，直接构建默认QA prompts
             all_qa_messages = self._build_default_qa_prompts(queries)
-            # 为非GCD方法初始化相关变量
-            question_to_gcd_result = {}
+            # 为非Reretrieval方法初始化相关变量
+            question_to_Reretrieval_result = {}
 
         #步骤2:将每个query完整的prompt给大模型去提问
         if self.global_config.qa_inference_mode == "batch" and hasattr(self.generate_model, 'batch_infer'):
@@ -1055,8 +1052,8 @@ class NeocorRAG:
 
         # 添加调试信息和验证
         logger.info(f"Total queries: {len(queries)}")
-        logger.info(f"Queries using default method (GCD prediction empty): {len(skipped_query_indices)}")
-        logger.info(f"Queries using GCD method: {len(queries) - len(skipped_query_indices)}")
+        logger.info(f"Queries using default method (Reretrieval prediction empty): {len(skipped_query_indices)}")
+        logger.info(f"Queries using Reretrieval method: {len(queries) - len(skipped_query_indices)}")
         logger.info(f"Total responses: {len(all_response_message)}")
         logger.info(f"Total prompts: {len(all_qa_messages)}")
 
@@ -1082,11 +1079,11 @@ class NeocorRAG:
             return False, None
 
         for query_solution_idx, query_solution in tqdm(enumerate(queries), desc="Extraction Answers from LLM Response"):
-            if generate_method == 'gcd':
-                # 从question_to_gcd_result映射中获取对应的GCD结果
-                gcd_result = question_to_gcd_result.get(query_solution.question)
-                if gcd_result:
-                    query_solution.reasoning_paths = gcd_result.get("prediction", "")
+            if generate_method == 'Reretrieval':
+                # 从question_to_Reretrieval_result映射中获取对应的Reretrieval结果
+                Reretrieval_result = question_to_Reretrieval_result.get(query_solution.question)
+                if Reretrieval_result:
+                    query_solution.reasoning_paths = Reretrieval_result.get("prediction", "")
                 else:
                     query_solution.reasoning_paths = ""  # 对于使用默认方法的查询
 
@@ -1160,12 +1157,12 @@ class NeocorRAG:
         logger.info(f"QA processing completed successfully: {len(queries_solutions)} solutions generated")
         return queries_solutions, all_response_message, all_metadata, all_qa_messages
 
-    def process_gcd_individual_mode(self, queries: List[QuerySolution], all_passage_triples: Dict[str, List[Tuple]],
+    def process_Reretrieval_individual_mode(self, queries: List[QuerySolution], all_passage_triples: Dict[str, List[Tuple]],
                                     all_query_entities_original: Dict[str, List[str]],
                                     all_query_entities_with_relation: Dict[str, List[str]],
                                     triple_embeddings_cache: Dict, input_builder) -> Tuple[List[Dict], Set[int]]:
         """
-        处理GCD单个处理模式
+        处理Reretrieval单个处理模式
 
         Args:
             queries: 查询解决方案列表
@@ -1176,16 +1173,16 @@ class NeocorRAG:
             input_builder: 输入构建器
 
         Returns:
-            Tuple[List[Dict], Set[int]]: GCD结果列表和跳过的查询索引集合
+            Tuple[List[Dict], Set[int]]: Reretrieval结果列表和跳过的查询索引集合
         """
         # 使用原有的单个处理模式
-        logger.info("使用GCD单个处理模式")
-        all_gcd_results = []
+        logger.info("使用Reretrieval单个处理模式")
+        all_Reretrieval_results = []
         skipped_query_indices = set()
 
-        for query_idx, query_solution in tqdm(enumerate(queries), desc="Processing GCD predictions"):
-            retrieved_passages = query_solution.docs[:self.global_config.gcd_top_k]
-            query_gcd_results = []
+        for query_idx, query_solution in tqdm(enumerate(queries), desc="Processing Reretrieval predictions"):
+            retrieved_passages = query_solution.docs[:self.global_config.Reretrieval_top_k]
+            query_Reretrieval_results = []
             passage_triples = []
 
             # 从批量结果中获取当前query对应的数据
@@ -1206,14 +1203,14 @@ class NeocorRAG:
                 "question": query_solution.question,
                 "docs": retrieved_passages,
                 "q_entity": query_entities_with_relation,  # 带relation的entities用于图搜索
-                "gcd_entity": query_entities_original,  # 原始entities用于最终生成
+                "Reretrieval_entity": query_entities_original,  # 原始entities用于最终生成
                 "graph": passage_triples,
                 "choices": []
             }
 
-            # 调用gcd_prediction
+            # 调用Reretrieval_prediction
             # 如果启用动态搜索，传递额外的参数
-            if "dynamic_search" in self.global_config.gcd_methods:
+            if "dynamic_search" in self.global_config.Reretrieval_methods:
                 # 优化：只传入当前查询相关的三元组嵌入，而不是整个缓存
                 current_triple_embeddings_cache = {}
                 if triple_embeddings_cache is not None:
@@ -1227,7 +1224,7 @@ class NeocorRAG:
                 logger.debug(f"当前查询传递 {len(current_triple_embeddings_cache)} 个三元组嵌入，"
                              f"总缓存大小 {len(triple_embeddings_cache) if triple_embeddings_cache else 0}")
 
-                result = gcd_prediction(data, input_builder, self.gcd_llm_model, self.embedding_model,
+                result = Reretrieval_prediction(data, input_builder, self.Reretrieval_llm_model, self.embedding_model,
                                         fact_embedding_store=self.fact_embedding_store,
                                         enable_dynamic_search=True,
                                         triple_embeddings_cache=current_triple_embeddings_cache,
@@ -1235,13 +1232,13 @@ class NeocorRAG:
                                         top_type=self.global_config.dynamic_search_top_type,
                                         top_value=self.global_config.dynamic_search_top_value)
             else:
-                result = gcd_prediction(data, input_builder, self.gcd_llm_model, self.embedding_model)
+                result = Reretrieval_prediction(data, input_builder, self.Reretrieval_llm_model, self.embedding_model)
 
             if result is not None:
                 # 检查prediction是否为空字符串
                 if result.get("prediction", "") == "" or result.get("prediction", []) == []:
                     logger.warning(
-                        f"GCD prediction is empty for query: {query_solution.question}, will use default method")
+                        f"Reretrieval prediction is empty for query: {query_solution.question}, will use default method")
                     skipped_query_indices.add(query_idx)
                 else:
                     # 只有当prediction不为空时才添加结果
@@ -1292,26 +1289,26 @@ class NeocorRAG:
                         else:
                             logger.debug("预测结果为空，跳过路径过滤")
 
-                    query_gcd_results.append(result)
+                    query_Reretrieval_results.append(result)
             else:
                 # 如果result为None，也标记为需要使用默认方法
                 logger.warning(
-                    f"GCD prediction returned None for query: {query_solution.question}, will use default method")
+                    f"Reretrieval prediction returned None for query: {query_solution.question}, will use default method")
                 skipped_query_indices.add(query_idx)
 
             # 将当前query的所有结果添加到总结果中
-            all_gcd_results.extend(query_gcd_results)
+            all_Reretrieval_results.extend(query_Reretrieval_results)
 
             # TODO 测试pipline 使用
             # break
-        return all_gcd_results, skipped_query_indices
+        return all_Reretrieval_results, skipped_query_indices
 
-    def process_gcd_batch_mode(self, queries: List[QuerySolution], all_passage_triples: Dict[str, List[Tuple]],
+    def process_Reretrieval_batch_mode(self, queries: List[QuerySolution], all_passage_triples: Dict[str, List[Tuple]],
                                all_query_entities_original: Dict[str, List[str]],
                                all_query_entities_with_relation: Dict[str, List[str]],
                                triple_embeddings_cache: Dict, input_builder) -> Tuple[List[Dict], Set[int]]:
         """
-        处理GCD批处理模式
+        处理Reretrieval批处理模式
 
         Args:
             queries: 查询解决方案列表
@@ -1322,19 +1319,19 @@ class NeocorRAG:
             input_builder: 输入构建器
 
         Returns:
-            Tuple[List[Dict], Set[int]]: GCD结果列表和跳过的查询索引集合
+            Tuple[List[Dict], Set[int]]: Reretrieval结果列表和跳过的查询索引集合
         """
         # 使用批处理模式
-        logger.info("使用GCD批处理模式")
+        logger.info("使用Reretrieval批处理模式")
 
         # 批量构建所有query的数据
-        all_gcd_data = []
+        all_Reretrieval_data = []
         query_to_data_mapping = {}  # 用于映射query到data的索引
         skipped_query_indices = set()
 
-        for query_idx, query_solution in tqdm(enumerate(queries), desc="Preparing GCD data for batch processing"):
-            # TODO 现在gcd约束编码分析的文本独立出来了，与最后生成分析的文本数可能不同了
-            retrieved_passages = query_solution.docs[:self.global_config.gcd_top_k]
+        for query_idx, query_solution in tqdm(enumerate(queries), desc="Preparing Reretrieval data for batch processing"):
+            # TODO 现在Reretrieval约束编码分析的文本独立出来了，与最后生成分析的文本数可能不同了
+            retrieved_passages = query_solution.docs[:self.global_config.Reretrieval_top_k]
             passage_triples = []
 
             # 从批量结果中获取当前query对应的数据
@@ -1353,26 +1350,26 @@ class NeocorRAG:
                 "question": query_solution.question,
                 "docs": retrieved_passages,
                 "q_entity": query_entities_with_relation,  # 带relation的entities用于图搜索
-                "gcd_entity": query_entities_original,  # 原始entities用于最终生成
+                "Reretrieval_entity": query_entities_original,  # 原始entities用于最终生成
                 "graph": passage_triples,
                 "choices": []
             }
 
-            all_gcd_data.append(data)
+            all_Reretrieval_data.append(data)
             query_to_data_mapping[query_solution.question] = query_idx
 
-        # 批量进行GCD预测
-        logger.info(f"开始批量GCD预测，共{len(all_gcd_data)}个查询")
-        from src.neocorrag.graph_constrained_decoding.constrained_generate_api import gcd_prediction_batch
-        # TODO 现在的GCD批处理函数有问题
+        # 批量进行Reretrieval预测
+        logger.info(f"开始批量Reretrieval预测，共{len(all_Reretrieval_data)}个查询")
+        from src.neocorrag.constrained_decoding.constrained_generate_api import Reretrieval_prediction_batch
+        # TODO 现在的Reretrieval批处理函数有问题
         batch_size = 8  # 可以根据GPU内存调整
 
         # 为批处理优化三元组嵌入缓存
         batch_triple_embeddings_cache = {}
-        if triple_embeddings_cache is not None and "dynamic_search" in self.global_config.gcd_methods:
+        if triple_embeddings_cache is not None and "dynamic_search" in self.global_config.Reretrieval_methods:
             # 收集所有批次数据中的三元组
             all_batch_triples = set()
-            for data in all_gcd_data:
+            for data in all_Reretrieval_data:
                 for triple in data.get("graph", []):
                     if isinstance(triple, (list, tuple)) and len(triple) >= 3:
                         triple_key = (triple[0], triple[1], triple[2])
@@ -1387,11 +1384,11 @@ class NeocorRAG:
                 f"批处理模式: 从 {len(triple_embeddings_cache)} 个三元组中筛选出 {len(batch_triple_embeddings_cache)} 个相关三元组")
 
         try:
-            if "dynamic_search" in self.global_config.gcd_methods:
-                all_gcd_results = gcd_prediction_batch(
-                    all_gcd_data,
+            if "dynamic_search" in self.global_config.Reretrieval_methods:
+                all_Reretrieval_results = Reretrieval_prediction_batch(
+                    all_Reretrieval_data,
                     input_builder,
-                    self.gcd_llm_model,
+                    self.Reretrieval_llm_model,
                     self.embedding_model,
                     batch_size=batch_size,
                     fact_embedding_store=self.fact_embedding_store,
@@ -1402,19 +1399,19 @@ class NeocorRAG:
                     top_value=self.global_config.dynamic_search_top_value
                 )
             else:
-                all_gcd_results = gcd_prediction_batch(
-                    all_gcd_data,
+                all_Reretrieval_results = Reretrieval_prediction_batch(
+                    all_Reretrieval_data,
                     input_builder,
-                    self.gcd_llm_model,
+                    self.Reretrieval_llm_model,
                     self.embedding_model,
                     batch_size=batch_size
                 )
         except Exception as batch_e:
-            logger.error(f"Batch GCD prediction failed: {batch_e}")
+            logger.error(f"Batch Reretrieval prediction failed: {batch_e}")
             logger.info("Falling back to individual processing mode")
             # 降级到单个处理模式
-            all_gcd_results = []
-            for data in all_gcd_data:
+            all_Reretrieval_results = []
+            for data in all_Reretrieval_data:
                 question = data.get("question", "")
                 query_idx = query_to_data_mapping.get(question)
                 if query_idx is not None:
@@ -1422,12 +1419,12 @@ class NeocorRAG:
                     logger.warning(f"Adding query to skip list due to batch failure: {question}")
 
         # 处理结果并记录跳过的查询
-        for result in all_gcd_results:
+        for result in all_Reretrieval_results:
             if result.get("prediction", "") == "":
                 question = result.get("question", "")
                 if question in query_to_data_mapping:
                     query_idx = query_to_data_mapping[question]
-                    logger.warning(f"GCD prediction is empty for query: {question}, will use default method")
+                    logger.warning(f"Reretrieval prediction is empty for query: {question}, will use default method")
                     skipped_query_indices.add(query_idx)
 
             # 添加passage信息到结果中
@@ -1435,7 +1432,7 @@ class NeocorRAG:
             if question in query_to_data_mapping:
                 query_idx = query_to_data_mapping[question]
                 if query_idx < len(queries):
-                    retrieved_passages = queries[query_idx].docs[:self.global_config.gcd_top_k]
+                    retrieved_passages = queries[query_idx].docs[:self.global_config.Reretrieval_top_k]
                     result["passage"] = retrieved_passages
 
                     # 在批处理模式下也应用路径过滤
@@ -1480,7 +1477,7 @@ class NeocorRAG:
                         if result.get('prediction'):
                             result['original_prediction'] = result['prediction'].copy()
                         result['path_filter_applied'] = False
-        return all_gcd_results, skipped_query_indices
+        return all_Reretrieval_results, skipped_query_indices
 
     def get_passage_triples(self, passage: str) -> List[Tuple]:
         """
@@ -1729,19 +1726,19 @@ class NeocorRAG:
             logger.warning(f"Error getting entities for query: {e}")
             return []
 
-    def save_gcd_results(self, gcd_results: List[Dict],gcd_model,way="beam"):
+    def save_Reretrieval_results(self, Reretrieval_results: List[Dict],Reretrieval_model,way="beam"):
         """
-        保存GCD结果到本地文件
+        保存Reretrieval结果到本地文件
 
         Args:
-            gcd_results: GCD结果列表
+            Reretrieval_results: Reretrieval结果列表
         """
         try:
-            # 构建GCD方法相关的文件名后缀
-            methods_suffix = self._build_gcd_methods_suffix()
+            # 构建Reretrieval方法相关的文件名后缀
+            methods_suffix = self._build_Reretrieval_methods_suffix()
             
             # 构建保存路径
-            base_filename = f"gcd_results_{self.global_config.dataset}_{self.global_config.llm_name.split('/')[-1].replace('/', '_')}_{way}_{self.global_config.gcd_top_k}_{gcd_model.split('/')[-1].replace('/', '_')}"
+            base_filename = f"Reretrieval_results_{self.global_config.dataset}_{self.global_config.llm_name.split('/')[-1].replace('/', '_')}_{way}_{self.global_config.Reretrieval_top_k}_{Reretrieval_model.split('/')[-1].replace('/', '_')}"
             
             if methods_suffix:
                 filename = f"{base_filename}_{methods_suffix}.json"
@@ -1764,7 +1761,7 @@ class NeocorRAG:
 
             # 保存结果
             save_data = {
-                'gcd_results': convert_to_serializable(gcd_results),
+                'Reretrieval_results': convert_to_serializable(Reretrieval_results),
                 'dataset': self.global_config.dataset,
                 'model_name': self.global_config.llm_name,
                 'timestamp': datetime.now().isoformat()
@@ -1773,10 +1770,10 @@ class NeocorRAG:
             with open(save_path, 'w', encoding='utf-8') as f:
                 json.dump(save_data, f, ensure_ascii=False, indent=2)
 
-            logger.info(f"GCD结果已保存到：{save_path}")
+            logger.info(f"Reretrieval结果已保存到：{save_path}")
 
         except Exception as e:
-            logger.error(f"保存GCD结果时出错：{e}")
+            logger.error(f"保存Reretrieval结果时出错：{e}")
             logger.error(f"无法序列化的数据类型：{type(e.__cause__) if hasattr(e, '__cause__') else '未知'}")
 
     def load_retrieval_results(self, queries: List[str],result_file_name: str = None) -> Tuple[List[QuerySolution], Dict, Dict]:
@@ -2553,6 +2550,222 @@ class NeocorRAG:
 
         return sorted_doc_ids, sorted_doc_scores
 
+    def rag_qa_Reretrieval(self,
+                           queries: List[str],
+                           gold_docs: List[List[str]] = None,
+                           docs_type: str = None,
+                           gold_answers: List[List[str]] = None,
+                           Reretrieval_embedding: str = None,
+                           Reretrieval_LLM_name: str = None,
+                           generate_method: str = 'Reretrieval',
+                           generation_mode: str = 'beam',
+                           k: int = 5
+                           ):
+        """
+        Perform complete RAG process with retrieval and question answering
+        
+        Args:
+            queries: List of query strings
+            gold_docs: List of gold document lists for each query
+            docs_type: Type of documents
+            gold_answers: List of gold answer lists for each query
+            Reretrieval_embedding: Embedding model for retrieval
+            Reretrieval_LLM_name: LLM model name for retrieval
+            generate_method: Generation method
+            generation_mode: Generation mode (beam, greedy, etc.)
+            k: Number of paths to generate
+            Reretrieval_results_file: File path for retrieval results
+            
+        Returns:
+            Evaluation results and saved file path
+        """
+        if gold_answers is not None:
+            qa_em_evaluator = QAExactMatch(global_config=self.global_config)
+            qa_f1_evaluator = QAF1Score(global_config=self.global_config)
+
+        if not isinstance(queries[0], QuerySolution):
+            if gold_docs is not None:
+                queries, overall_retrieval_result, rerank_log = self.retrieve(queries=queries, gold_docs=gold_docs)
+            else:
+                queries, rerank_log = self.retrieve(queries=queries)
+
+
+
+        if generate_method == 'Reretrieval':
+            # Use configuration dictionary instead of command line arguments
+            from src.neocorrag.constrained_decoding.llms import create_model_with_config
+            
+            # Get model class to access default configuration
+            from src.neocorrag.constrained_decoding.llms import get_registed_model
+            model_class = get_registed_model(Reretrieval_LLM_name, generate_method)
+            
+            # Start with default configuration and override with specific parameters
+            config_dict = model_class.get_default_config()
+            config_dict.update({
+                # Override with specific parameters
+                "prompt_mode": "zero-shot",
+                "index_path_length": 10,
+                "undirected": True,
+                "add_rule": False,  # Add add_rule parameter
+                "predict_path": 'outputs/GenPaths',  # Add predict_path parameter
+                "model_name": os.path.basename(Reretrieval_LLM_name),
+                "n": 1,
+                "debug": False,
+                "model_path": Reretrieval_LLM_name,
+                "generation_mode": generation_mode,
+                "k": k
+            })
+            
+            # Create model instance with configuration
+            self.Reretrieval_llm_model = create_model_with_config(
+                Reretrieval_LLM_name, 
+                generate_method, 
+                config_dict
+            )
+
+            print("Prepare pipline for inference...")
+            self.Reretrieval_llm_model.prepare_for_inference()  # Load model here
+            # Step 4: Initialize input builder
+            input_builder = PathGenerationWithAnswerPromptBuilder(
+                self.Reretrieval_llm_model.tokenizer,
+                config_dict["prompt_mode"],
+                index_path_length=config_dict["index_path_length"],
+                undirected=config_dict["undirected"],
+                add_rule=getattr(self.Reretrieval_llm_model.args, 'add_rule', False),
+                Reretrieval_methods=self.global_config.Reretrieval_methods,
+                use_path_tags=self.global_config.use_path_tags
+            )
+
+            # Execute QA
+            queries_solutions, all_response_message, all_metadata, all_qa_messages = self.qa(
+                queries, generate_method=generate_method,input_builder=input_builder,Reretrieval_way=config_dict["generation_mode"]+str(config_dict["k"]),Reretrieval_model=Reretrieval_LLM_name,Reretrieval_embedding=Reretrieval_embedding)
+
+        else:
+            queries_solutions, all_response_message, all_metadata, all_qa_messages = self.qa(
+                queries, generate_method=generate_method)
+
+
+        # Prepare detailed evaluation results
+        detailed_results = []
+        for idx, (query_solution, response_msg,  qa_message) in enumerate(
+                zip(queries_solutions, all_response_message,  all_qa_messages)):
+            result_entry = {
+                'query': query_solution.question,
+                'retrieved_docs': query_solution.docs[:self.global_config.qa_top_k],
+                'doc_scores': query_solution.doc_scores[:self.global_config.qa_top_k].tolist() if hasattr(
+                    query_solution.doc_scores, 'tolist') else query_solution.doc_scores[
+                                                              :self.global_config.qa_top_k],
+                'Reasoning path':"",
+                'answer': query_solution.answer,
+                'response_message': response_msg,
+                'final_prompt': qa_message
+            }
+            if generate_method == 'Reretrieval':
+                result_entry['Reasoning path'] = query_solution.reasoning_paths if query_solution.reasoning_paths is not None else ""
+
+            if gold_answers is not None and idx < len(gold_answers):
+                result_entry['gold_answers'] = gold_answers[idx]
+            if gold_docs is not None and idx < len(gold_docs):
+                result_entry['gold_docs'] = gold_docs[idx]
+
+            detailed_results.append(result_entry)
+
+
+        # 评估问答结果
+        overall_qa_results = None
+        if gold_answers is not None:
+            overall_qa_em_result, example_qa_em_results = qa_em_evaluator.calculate_metric_scores(
+                gold_answers=gold_answers,
+                predicted_answers=[qa_result.answer for qa_result in queries_solutions],
+                aggregation_fn=np.max)
+            overall_qa_f1_result, example_qa_f1_results = qa_f1_evaluator.calculate_metric_scores(
+                gold_answers=gold_answers,
+                predicted_answers=[qa_result.answer for qa_result in queries_solutions],
+                aggregation_fn=np.max)
+
+            # 合并结果并四舍五入
+            overall_qa_em_result.update(overall_qa_f1_result)
+            overall_qa_results = overall_qa_em_result
+            overall_qa_results = {k: round(float(v), 4) for k, v in overall_qa_results.items()}
+            logger.info(f"QA Test Only - Evaluation results: {overall_qa_results}")
+
+            # 将评估结果添加到详细结果中
+            for idx, result_entry in enumerate(detailed_results):
+                if idx < len(example_qa_em_results):
+                    result_entry['evaluation_scores'] = {
+                        'exact_match': example_qa_em_results[idx],
+                        'f1_score': example_qa_f1_results[idx]
+                    }
+
+            # 保存黄金答案到QuerySolution对象
+            for idx, q in enumerate(queries_solutions):
+                if idx < len(gold_answers):
+                    q.gold_answers = list(gold_answers[idx])
+                if gold_docs is not None and idx < len(gold_docs):
+                    q.gold_docs = gold_docs[idx]
+
+        # 保存结果到文件
+        model_name_clean = Reretrieval_LLM_name.split('/')[-1].replace('/', '_').replace('\\', '_')
+        try:
+            if docs_type=="golden":
+                save_path_prefix="qa_results_golden_"
+            else:
+                save_path_prefix =f"qa_results_recall_{self.global_config.graph_llm_name.split('/')[-1]}_"
+
+            if generate_method=='Reretrieval':
+                # 构建Reretrieval方法相关的文件名后缀
+                methods_suffix = self._build_Reretrieval_methods_suffix()
+
+                base_filename = f"{save_path_prefix}{self.global_config.llm_name.split('/')[-1]}_{self.global_config.dataset}_{generate_method}_{model_name_clean}_{generation_mode}_{k}_{self.global_config.Reretrieval_top_k}"
+
+                if methods_suffix:
+                    filename = f"{base_filename}_{methods_suffix}.json"
+                else:
+                    filename = f"{base_filename}.json"
+
+                save_path = os.path.join(self.global_config.save_dir, filename)
+            else:
+                save_path = os.path.join(
+                    self.global_config.save_dir,
+                    f"{self.global_config.llm_name.split('/')[-1]}_{self.global_config.dataset}_{generate_method}.json"
+                )
+        except Exception as e:
+            logger.error(f"Error saving results: {e}")
+            save_path =  os.path.join(
+                self.global_config.save_dir,
+                f"qa_test_only_results_temp.json"
+            )
+
+        # 处理需要序列化的数据
+        def convert_to_serializable(obj):
+            if isinstance(obj, set):
+                return list(obj)
+            elif isinstance(obj, dict):
+                return {k: convert_to_serializable(v) for k, v in obj.items()}
+            elif isinstance(obj, list):
+                return [convert_to_serializable(item) for item in obj]
+            elif isinstance(obj, (np.ndarray, np.generic)):
+                return obj.tolist()
+            return obj
+
+        save_data = {
+            'overall_qa_results': convert_to_serializable(overall_qa_results),
+            'detailed_results': convert_to_serializable(detailed_results),
+            'model_name': Reretrieval_LLM_name,
+            'generate_method': generate_method,
+            'all_metadata':all_metadata
+        }
+
+        try:
+            with open(save_path, 'w', encoding='utf-8') as f:
+                json.dump(save_data, f, ensure_ascii=False, indent=2)
+            logger.info(f"QA测试结果已保存到：{save_path}")
+        except Exception as e:
+            logger.error(f"保存QA测试结果时出错：{e}")
+            logger.error(f"无法序列化的数据类型：{type(e.__cause__) if hasattr(e, '__cause__') else '未知'}")
+
+        return queries_solutions, all_response_message, all_metadata, overall_qa_results, save_path
+
     def qa_test_only(self,
                      queries: List[str],
                      gold_docs: List[List[str]] = None,
@@ -2562,7 +2775,7 @@ class NeocorRAG:
                      generate_method: str = 'default',
                      generation_mode:str ='greedy',
                      k:int =1,
-                     gcd_results_file: str = None,
+                     Reretrieval_results_file: str = None,
                      reflection_qa_strategy: str = None):
         """
         仅进行问答测试，直接使用黄金文档进行问答，不进行检索
@@ -2573,23 +2786,23 @@ class NeocorRAG:
             gold_answers (List[List[str]]): 每个查询对应的黄金答案列表
             test_LLM_name (str): 测试使用的模型名称，如果为None则使用默认模型
             generate_method (str): 生成方法，默认为'default'
-            gcd_results_file (str): GCD结果文件路径，如果提供则使用该文件中的文档
+            Reretrieval_results_file (str): Reretrieval结果文件路径，如果提供则使用该文件中的文档
 
         返回:
             评估结果和保存的文件路径
         """
-        # 如果提供了GCD结果文件，则使用其中的文档
-        if gcd_results_file and os.path.exists(gcd_results_file):
-            logger.info(f"使用GCD结果文件中的文档: {gcd_results_file}")
+        # 如果提供了Reretrieval结果文件，则使用其中的文档
+        if Reretrieval_results_file and os.path.exists(Reretrieval_results_file):
+            logger.info(f"使用Reretrieval结果文件中的文档: {Reretrieval_results_file}")
             try:
-                with open(gcd_results_file, 'r', encoding='utf-8') as f:
-                    gcd_data = json.load(f)
+                with open(Reretrieval_results_file, 'r', encoding='utf-8') as f:
+                    Reretrieval_data = json.load(f)
                 
-                gcd_results = gcd_data.get('gcd_results', [])
-                if gcd_results:
+                Reretrieval_results = Reretrieval_data.get('Reretrieval_results', [])
+                if Reretrieval_results:
                     # 创建查询到文档的映射
                     query_to_docs = {}
-                    for result in gcd_results:
+                    for result in Reretrieval_results:
                         query = result.get('question', '')
                         passages = result.get('passage', [])
                         if query and passages:
@@ -2609,11 +2822,11 @@ class NeocorRAG:
                                 updated_gold_docs.append([])
                     
                     gold_docs = updated_gold_docs
-                    logger.info(f"成功更新文档，使用GCD结果文件中的反射文档")
+                    logger.info(f"成功更新文档，使用Reretrieval结果文件中的反射文档")
                 else:
-                    logger.warning(f"GCD结果文件中没有找到有效的结果")
+                    logger.warning(f"Reretrieval结果文件中没有找到有效的结果")
             except Exception as e:
-                logger.error(f"读取GCD结果文件失败: {e}")
+                logger.error(f"读取Reretrieval结果文件失败: {e}")
         
         if gold_answers is not None:
             qa_em_evaluator = QAExactMatch(global_config=self.global_config)
@@ -2649,7 +2862,7 @@ class NeocorRAG:
         # TODO 替换LLM模型,后续采用更规范的写法，且现在的是使用的同一个模型
         # self.generate_model = generate_model
 
-        if generate_method == 'gcd':
+        if generate_method == 'Reretrieval':
             # 命令行参数解析
             argparser = argparse.ArgumentParser()
             argparser.add_argument("--prompt_mode", type=str, default="zero-shot",
@@ -2691,26 +2904,26 @@ class NeocorRAG:
 
             # 如果有未知参数，记录但不中断程序
             if unknown_args:
-                logger.info(f"GCD参数解析时忽略的未知参数: {unknown_args}")
+                logger.info(f"Reretrieval参数解析时忽略的未知参数: {unknown_args}")
 
-            self.gcd_llm_model=LLM(args)
+            self.Reretrieval_llm_model=LLM(args)
 
             print("Prepare pipline for inference...")
-            self.gcd_llm_model.prepare_for_inference()#这里加载模型
-            # 步骤4: 初始化输入构建器
+            self.Reretrieval_llm_model.prepare_for_inference()  # Load model here
+            # Step 4: Initialize input builder
             input_builder = PathGenerationWithAnswerPromptBuilder(
-                self.gcd_llm_model.tokenizer,
+                self.Reretrieval_llm_model.tokenizer,
                 args.prompt_mode,
                 index_path_length=args.index_path_length,
                 undirected=args.undirected,
                 add_rule=args.add_rule,
-                gcd_methods=self.global_config.gcd_methods,
+                Reretrieval_methods=self.global_config.Reretrieval_methods,
                 use_path_tags=self.global_config.use_path_tags
             )
 
             # 执行问答
             queries_solutions, all_response_message, all_metadata, all_qa_messages = self.qa(
-                queries_solutions, generate_method=generate_method,input_builder=input_builder,gcd_way=args.generation_mode+str(args.k),gcd_model=test_LLM_name,reflection_qa_strategy=reflection_qa_strategy)
+                queries_solutions, generate_method=generate_method,input_builder=input_builder,Reretrieval_way=args.generation_mode+str(args.k),Reretrieval_model=test_LLM_name,reflection_qa_strategy=reflection_qa_strategy)
 
         else:#采用直接的默认方法
             queries_solutions, all_response_message, all_metadata, all_qa_messages = self.qa(
@@ -2731,7 +2944,7 @@ class NeocorRAG:
                 'response_message': response_msg,
                 'final_prompt': qa_message
             }
-            if generate_method == 'gcd':
+            if generate_method == 'Reretrieval':
                 result_entry['Reasoning path'] = query_solution.reasoning_paths if query_solution.reasoning_paths is not None else ""
 
             if gold_answers is not None and idx < len(gold_answers):
@@ -2783,11 +2996,11 @@ class NeocorRAG:
             else:
                 save_path_prefix =f"qa_test_only_results_recall_{self.global_config.graph_llm_name.split('/')[-1]}_"
             
-            if generate_method=='gcd':
-                # 构建GCD方法相关的文件名后缀
-                methods_suffix = self._build_gcd_methods_suffix()
+            if generate_method=='Reretrieval':
+                # 构建Reretrieval方法相关的文件名后缀
+                methods_suffix = self._build_Reretrieval_methods_suffix()
                 
-                base_filename = f"{save_path_prefix}{self.global_config.llm_name.split('/')[-1]}_{self.global_config.dataset}_{generate_method}_{model_name_clean}_{generation_mode}_{k}_{self.global_config.gcd_top_k}"
+                base_filename = f"{save_path_prefix}{self.global_config.llm_name.split('/')[-1]}_{self.global_config.dataset}_{generate_method}_{model_name_clean}_{generation_mode}_{k}_{self.global_config.Reretrieval_top_k}"
                 
                 if methods_suffix:
                     filename = f"{base_filename}_{methods_suffix}.json"
@@ -3172,7 +3385,7 @@ class NeocorRAG:
                         entities_with_relation = original_entities.copy()
                         
                         # 从三元组中追加头尾实体和关系（仅在启用add-relation方法时）
-                        if "add-relation" in self.global_config.gcd_methods:
+                        if "add-relation" in self.global_config.Reretrieval_methods:
                             query_triples = openie_info.get('extracted_triples', [])
                             for triple in query_triples:
                                 if len(triple) >= 3:
@@ -3198,11 +3411,11 @@ class NeocorRAG:
             if queries_to_process:
                 logger.info(f"Batch processing {len(queries_to_process)} queries for entity extraction...")
                 
-                # 记录GCD方法配置
-                if "add-relation" in self.global_config.gcd_methods:
-                    logger.info("GCD method 'add-relation' is enabled: will append entities and relations from triples")
+                # 记录Reretrieval方法配置
+                if "add-relation" in self.global_config.Reretrieval_methods:
+                    logger.info("Reretrieval method 'add-relation' is enabled: will append entities and relations from triples")
                 else:
-                    logger.info("GCD method 'add-relation' is disabled: will only use extracted named entities")
+                    logger.info("Reretrieval method 'add-relation' is disabled: will only use extracted named entities")
 
                 # 调用OpenIE进行批量实体抽取
                 ner_results_dict, triple_results_dict = self.openie.batch_openie(queries_to_process, type="query_relation")
@@ -3222,7 +3435,7 @@ class NeocorRAG:
                         entities_with_relation = original_entities.copy()
                         
                         # 从三元组中追加头尾实体和关系（仅在启用add-relation方法时）
-                        if "add-relation" in self.global_config.gcd_methods and query_hash in triple_results_dict:
+                        if "add-relation" in self.global_config.Reretrieval_methods and query_hash in triple_results_dict:
                             query_triples = triple_results_dict[query_hash].triples
                             for triple in query_triples:
                                 if len(triple) >= 3:
@@ -3536,22 +3749,22 @@ class NeocorRAG:
         
         return triple_embeddings_cache
 
-    def load_gcd_and_qa(self,
+    def load_Reretrieval_and_qa(self,
                         queries: List[str|QuerySolution],
-                        gcd_results_file: str,
+                        Reretrieval_results_file: str,
                         gold_docs: List[List[str]] = None,
                         gold_answers: List[List[str]] = None,
-                        generate_method: str = 'gcd') -> Tuple[List[QuerySolution], List[str], List[Dict]] | Tuple[List[QuerySolution], List[str], List[Dict], Dict]:
+                        generate_method: str = 'Reretrieval') -> Tuple[List[QuerySolution], List[str], List[Dict]] | Tuple[List[QuerySolution], List[str], List[Dict], Dict]:
         """
-        从本地读取GCD结果文件并进行问答处理，跳过GCD预测步骤
+        从本地读取Reretrieval结果文件并进行问答处理，跳过Reretrieval预测步骤
 
         参数:
             queries (List[Union[str, QuerySolution]]): 查询列表，可以是字符串或QuerySolution实例
-            gcd_results_file (str): GCD结果文件路径或文件名
+            Reretrieval_results_file (str): Reretrieval结果文件路径或文件名
             gold_docs (Optional[List[List[str]]]): 包含每个查询的标准文档的列表列表
             gold_answers (Optional[List[List[str]]]): 包含每个查询的标准答案的列表列表
             test_LLM_name (str): 测试使用的模型名称，如果为None则使用默认模型
-            generate_method (str): 生成方法，默认为'gcd'
+            generate_method (str): 生成方法，默认为'Reretrieval'
 
         返回:
             与qa函数相同的返回值
@@ -3585,40 +3798,40 @@ class NeocorRAG:
             queries_solutions = queries
 
 
-        # 步骤1: 从本地读取GCD结果文件
+        # 步骤1: 从本地读取Reretrieval结果文件
         try:
             # 如果是相对路径，则在save_dir中查找
-            if not os.path.isabs(gcd_results_file):
-                gcd_file_path = os.path.join(self.global_config.save_dir, gcd_results_file)
+            if not os.path.isabs(Reretrieval_results_file):
+                Reretrieval_file_path = os.path.join(self.global_config.save_dir, Reretrieval_results_file)
             else:
-                gcd_file_path = gcd_results_file
+                Reretrieval_file_path = Reretrieval_results_file
 
-            logger.info(f"Loading GCD results from: {gcd_file_path}")
+            logger.info(f"Loading Reretrieval results from: {Reretrieval_file_path}")
 
-            with open(gcd_file_path, 'r', encoding='utf-8') as f:
-                gcd_data = json.load(f)
+            with open(Reretrieval_file_path, 'r', encoding='utf-8') as f:
+                Reretrieval_data = json.load(f)
 
-            all_gcd_results = gcd_data.get('gcd_results', [])
-            logger.info(f"Loaded {len(all_gcd_results)} GCD results")
+            all_Reretrieval_results = Reretrieval_data.get('Reretrieval_results', [])
+            logger.info(f"Loaded {len(all_Reretrieval_results)} Reretrieval results")
 
         except Exception as e:
-            logger.error(f"Error loading GCD results file: {e}")
-            raise ValueError(f"Cannot load GCD results from {gcd_results_file}: {e}")
+            logger.error(f"Error loading Reretrieval results file: {e}")
+            raise ValueError(f"Cannot load Reretrieval results from {Reretrieval_results_file}: {e}")
 
-        # 步骤2: 构建question到gcd_result的映射
-        question_to_gcd_result = {result.get("question"): result for result in all_gcd_results}
+        # 步骤2: 构建question到Reretrieval_result的映射
+        question_to_Reretrieval_result = {result.get("question"): result for result in all_Reretrieval_results}
 
         # 步骤3: 构建包含推理路径的prompt
         all_qa_messages = []
         skipped_query_indices = set()
 
-        for query_idx, query_solution in tqdm(enumerate(queries_solutions), desc="Building prompts from loaded GCD results"):
-            # 获取对应的GCD结果
-            gcd_result = question_to_gcd_result.get(query_solution.question)
+        for query_idx, query_solution in tqdm(enumerate(queries_solutions), desc="Building prompts from loaded Reretrieval results"):
+            # 获取对应的Reretrieval结果
+            Reretrieval_result = question_to_Reretrieval_result.get(query_solution.question)
 
-            # 如果GCD预测为空或没有找到结果，使用默认方法
-            if (gcd_result is None or
-                gcd_result.get("prediction", "") == ""):
+            # 如果Reretrieval预测为空或没有找到结果，使用默认方法
+            if (Reretrieval_result is None or
+                Reretrieval_result.get("prediction", "") == ""):
 
                 logger.info(f"Using default method for query: {query_solution.question}")
                 skipped_query_indices.add(query_idx)
@@ -3641,14 +3854,14 @@ class NeocorRAG:
                 all_qa_messages.append(
                     self.prompt_template_manager.render(name=f'rag_qa_{prompt_dataset_name}', prompt_user=prompt_user))
             else:
-                # 使用GCD结果构建prompt
+                # 使用Reretrieval结果构建prompt
                 prompt_user = ''
-                for passage in gcd_result.get("passage", []):
+                for passage in Reretrieval_result.get("passage", []):
                     prompt_user += f'Wikipedia Title: {passage}\n'
-                prompt_user += '# Question: ' + gcd_result.get("question") + '\n\n'
-                prompt_user += f'# Information association paths: {gcd_result.get("prediction")}\n\n'
+                prompt_user += '# Question: ' + Reretrieval_result.get("question") + '\n\n'
+                prompt_user += f'# Information association paths: {Reretrieval_result.get("prediction")}\n\n'
                 # prompt_user += f'# Reference text: \n'
-                # for passage in gcd_result.get("passage", []):
+                # for passage in Reretrieval_result.get("passage", []):
                 #     prompt_user += f'Wikipedia Title: {passage}\n'
                 prompt_user += '\nThought: '
 
@@ -3656,8 +3869,8 @@ class NeocorRAG:
                     prompt_dataset_name = self.global_config.dataset
                 else:
                     logger.debug(
-                        f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using GCD's prompt template instead.")
-                    prompt_dataset_name = 'gcd'
+                        f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using Reretrieval's prompt template instead.")
+                    prompt_dataset_name = 'Reretrieval'
 
                 all_qa_messages.append(
                     self.prompt_template_manager.render(name=f'rag_qa_{prompt_dataset_name}', prompt_user=prompt_user))
@@ -3712,11 +3925,11 @@ class NeocorRAG:
             return False, None
 
         for query_solution_idx, query_solution in tqdm(enumerate(queries_solutions), desc="Extraction Answers from LLM Response"):
-            if generate_method == 'gcd':
-                # 从question_to_gcd_result映射中获取对应的GCD结果
-                gcd_result = question_to_gcd_result.get(query_solution.question)
-                if gcd_result:
-                    query_solution.reasoning_paths = gcd_result.get("prediction", "")
+            if generate_method == 'Reretrieval':
+                # 从question_to_Reretrieval_result映射中获取对应的Reretrieval结果
+                Reretrieval_result = question_to_Reretrieval_result.get(query_solution.question)
+                if Reretrieval_result:
+                    query_solution.reasoning_paths = Reretrieval_result.get("prediction", "")
                 else:
                     query_solution.reasoning_paths = ""  # 对于使用默认方法的查询
 
@@ -3807,7 +4020,7 @@ class NeocorRAG:
             overall_qa_em_result.update(overall_qa_f1_result)
             overall_qa_results = overall_qa_em_result
             overall_qa_results = {k: round(float(v), 4) for k, v in overall_qa_results.items()}
-            logger.info(f"Load GCD and QA - Evaluation results: {overall_qa_results}")
+            logger.info(f"Load Reretrieval and QA - Evaluation results: {overall_qa_results}")
 
             # 将评估结果添加到详细结果中
             for idx, result_entry in enumerate(detailed_results):
@@ -3830,13 +4043,13 @@ class NeocorRAG:
         try:
             save_path = os.path.join(
                 self.global_config.save_dir,
-                f"load_gcd_qa_results_{model_name_clean.split('/')[-1]}_{self.global_config.dataset}_{generate_method}_from_{gcd_results_file.split('/')[-1].replace('.json','')}.json"
+                f"load_Reretrieval_qa_results_{model_name_clean.split('/')[-1]}_{self.global_config.dataset}_{generate_method}_from_{Reretrieval_results_file.split('/')[-1].replace('.json','')}.json"
             )
         except Exception as e:
             logger.error(f"Error creating save path: {e}")
             save_path = os.path.join(
                 self.global_config.save_dir,
-                f"load_gcd_qa_results_temp.json"
+                f"load_Reretrieval_qa_results_temp.json"
             )
 
         # 处理需要序列化的数据
@@ -3856,17 +4069,17 @@ class NeocorRAG:
             'detailed_results': convert_to_serializable(detailed_results),
             'model_name': self.global_config.llm_name,
             'generate_method': generate_method,
-            'gcd_results_file': gcd_results_file,
-            'loaded_gcd_count': len(all_gcd_results),
+            'Reretrieval_results_file': Reretrieval_results_file,
+            'loaded_Reretrieval_count': len(all_Reretrieval_results),
             "meta_Data": all_metadata
         }
 
         try:
             with open(save_path, 'w', encoding='utf-8') as f:
                 json.dump(save_data, f, ensure_ascii=False, indent=2)
-            logger.info(f"Load GCD and QA results saved to: {save_path}")
+            logger.info(f"Load Reretrieval and QA results saved to: {save_path}")
         except Exception as e:
-            logger.error(f"Error saving Load GCD and QA results: {e}")
+            logger.error(f"Error saving Load Reretrieval and QA results: {e}")
             logger.error(f"Unserialized data type: {type(e.__cause__) if hasattr(e, '__cause__') else 'Unknown'}")
 
         # 返回结果
@@ -3875,22 +4088,22 @@ class NeocorRAG:
         else:
             return final_queries_solutions, all_response_message, all_metadata
 
-    def _build_gcd_methods_suffix(self) -> str:
+    def _build_Reretrieval_methods_suffix(self) -> str:
         """
-        构建GCD方法相关的文件名后缀
+        构建Reretrieval方法相关的文件名后缀
         
         Returns:
             str: 构建的文件名后缀
         """
         suffix_parts = []
         
-        # 添加GCD方法列表
-        if self.global_config.gcd_methods:
-            methods_str = "_".join(self.global_config.gcd_methods)
+        # 添加Reretrieval方法列表
+        if self.global_config.Reretrieval_methods:
+            methods_str = "_".join(self.global_config.Reretrieval_methods)
             suffix_parts.append(f"methods_{methods_str}")
         
         # 如果包含dynamic_search，添加相关参数
-        if "dynamic_search" in self.global_config.gcd_methods:
+        if "dynamic_search" in self.global_config.Reretrieval_methods:
             # 添加enable_top_control状态
             if self.global_config.dynamic_search_enable_top_control:
                 suffix_parts.append("topctrl_on")
@@ -3930,20 +4143,20 @@ class NeocorRAG:
         # 用下划线连接所有部分
         return "_".join(suffix_parts) if suffix_parts else ""
 
-    def reflect_paths_to_passages(self, all_gcd_results: List[Dict],  
+    def reflect_paths_to_passages(self, all_Reretrieval_results: List[Dict],  
                                   top_n: int = 3, reflect_way: str = "full_triple") -> List[Dict]:
         """
-        进行GCD结果中的路径与passages的反射关系处理，将反射文档作为新的"passage"添加到结果中
+        进行Reretrieval结果中的路径与passages的反射关系处理，将反射文档作为新的"passage"添加到结果中
         
         Args:
-            all_gcd_results: GCD结果列表
+            all_Reretrieval_results: Reretrieval结果列表
             top_n: 前n个文档直接保留，默认为3
             reflect_way: 反射方式
                 - "full_triple": 完整三元组匹配 (默认)
                 - "partial_triple": 部分三元组匹配 (头实体-关系 或 尾实体-关系)
         
         Returns:
-            更新后的GCD结果列表，每个query的"passage"字段被替换为反射后的有效文档
+            更新后的Reretrieval结果列表，每个query的"passage"字段被替换为反射后的有效文档
         """
         logger.info(f"开始进行路径-文档反射处理... (top_n={top_n}, reflect_way={reflect_way})")
         
@@ -4024,15 +4237,15 @@ class NeocorRAG:
 
         
         # 处理每个query
-        updated_gcd_results = []
-        for gcd_result in all_gcd_results:
-            query = gcd_result.get("question", "")
-            filtered_predictions = gcd_result.get("prediction", [])
-            passages = gcd_result.get("passage", [])
+        updated_Reretrieval_results = []
+        for Reretrieval_result in all_Reretrieval_results:
+            query = Reretrieval_result.get("question", "")
+            filtered_predictions = Reretrieval_result.get("prediction", [])
+            passages = Reretrieval_result.get("passage", [])
             
             if not filtered_predictions or not passages or filtered_predictions is [] or passages is []:
                 logger.debug(f"跳过查询 '{query}': 缺少预测路径或文档")
-                updated_gcd_results.append(gcd_result)
+                updated_Reretrieval_results.append(Reretrieval_result)
                 continue
             
             # 进行反射分析，获取有效的文档
@@ -4041,7 +4254,7 @@ class NeocorRAG:
             )
             
             # 创建更新后的结果
-            updated_result = gcd_result.copy()
+            updated_result = Reretrieval_result.copy()
             updated_result["passage"] = filtered_valid_passages  # 替换为反射后的文档
             updated_result["reflection_metadata"] = {
                 "top_n": top_n,
@@ -4050,18 +4263,18 @@ class NeocorRAG:
                 "reflected_passage_count": len(filtered_valid_passages)
             }
             
-            updated_gcd_results.append(updated_result)
+            updated_Reretrieval_results.append(updated_result)
         
-        logger.info(f"路径-文档反射处理完成，处理了 {len(updated_gcd_results)} 个查询")
-        return updated_gcd_results
+        logger.info(f"路径-文档反射处理完成，处理了 {len(updated_Reretrieval_results)} 个查询")
+        return updated_Reretrieval_results
 
-    def analyze_path_passage_reflection(self, all_gcd_results: List[Dict], gcd_method_suffix: str) -> Dict:
+    def analyze_path_passage_reflection(self, all_Reretrieval_results: List[Dict], Reretrieval_method_suffix: str) -> Dict:
         """
-        分析GCD结果中的路径与passages的反射关系
+        分析Reretrieval结果中的路径与passages的反射关系
         
         Args:
-            all_gcd_results: GCD预测结果列表
-            gcd_method_suffix: GCD方法后缀，用于文件命名
+            all_Reretrieval_results: Reretrieval预测结果列表
+            Reretrieval_method_suffix: Reretrieval方法后缀，用于文件命名
             
         Returns:
             包含反射分析结果的字典
@@ -4161,20 +4374,20 @@ class NeocorRAG:
             }
         
         reflection_results = []
-        total_queries = len(all_gcd_results)
+        total_queries = len(all_Reretrieval_results)
         
         # 统计变量 - 分别为原始路径和过滤后路径
         original_matched_passages_count = 0
         filtered_matched_passages_count = 0
         total_passages_count = 0
         
-        # 为每个GCD结果进行反射分析
-        for gcd_result in tqdm(all_gcd_results, desc="Processing path-passage reflection"):
-            query = gcd_result.get("question", "")
-            filtered_predictions = gcd_result.get("prediction", [])
-            original_predictions = gcd_result.get("original_prediction", [])
-            passages = gcd_result.get("passage", [])
-            path_filter_applied = gcd_result.get("path_filter_applied", False)
+        # 为每个Reretrieval结果进行反射分析
+        for Reretrieval_result in tqdm(all_Reretrieval_results, desc="Processing path-passage reflection"):
+            query = Reretrieval_result.get("question", "")
+            filtered_predictions = Reretrieval_result.get("prediction", [])
+            original_predictions = Reretrieval_result.get("original_prediction", [])
+            passages = Reretrieval_result.get("passage", [])
+            path_filter_applied = Reretrieval_result.get("path_filter_applied", False)
             
             if not filtered_predictions or not passages:
                 logger.debug(f"跳过查询 '{query}': 缺少预测路径或文档")
@@ -4282,7 +4495,7 @@ class NeocorRAG:
         complete_result = {
             "analysis_metadata": {
                 "timestamp": datetime.now().isoformat(),
-                "gcd_method_suffix": gcd_method_suffix,
+                "Reretrieval_method_suffix": Reretrieval_method_suffix,
                 "dataset": self.global_config.dataset,
                 "model_name": self.global_config.llm_name
             },
@@ -4307,15 +4520,15 @@ class NeocorRAG:
         
         return complete_result
 
-    def save_path_reflection_results(self, reflection_results: Dict, gcd_method_suffix: str, gcd_way: str = None, gcd_model: str = None) -> str:
+    def save_path_reflection_results(self, reflection_results: Dict, Reretrieval_method_suffix: str, Reretrieval_way: str = None, Reretrieval_model: str = None) -> str:
         """
         保存路径反射分析结果到JSON文件
         
         Args:
             reflection_results: 反射分析结果
-            gcd_method_suffix: GCD方法后缀
-            gcd_way: 生成方式（如 "beam2", "greedy1" 等）
-            gcd_model: GCD模型名称
+            Reretrieval_method_suffix: Reretrieval方法后缀
+            Reretrieval_way: 生成方式（如 "beam2", "greedy1" 等）
+            Reretrieval_model: Reretrieval模型名称
             
         Returns:
             保存的文件路径
@@ -4325,19 +4538,19 @@ class NeocorRAG:
             base_filename = f"path_reflect_{self.global_config.dataset}_{self.global_config.llm_name.split('/')[-1].replace('/', '_')}"
             
             # 添加生成方式（包含k值）
-            if gcd_way:
-                base_filename += f"_{gcd_way}"
+            if Reretrieval_way:
+                base_filename += f"_{Reretrieval_way}"
             
-            # 添加gcd_top_k参数
-            base_filename += f"_{self.global_config.gcd_top_k}"
+            # 添加Reretrieval_top_k参数
+            base_filename += f"_{self.global_config.Reretrieval_top_k}"
             
-            # 添加GCD模型名称
-            if gcd_model:
-                model_clean = gcd_model.split('/')[-1].replace('/', '_')
+            # 添加Reretrieval模型名称
+            if Reretrieval_model:
+                model_clean = Reretrieval_model.split('/')[-1].replace('/', '_')
                 base_filename += f"_{model_clean}"
             
-            if gcd_method_suffix:
-                filename = f"{base_filename}_{gcd_method_suffix}.json"
+            if Reretrieval_method_suffix:
+                filename = f"{base_filename}_{Reretrieval_method_suffix}.json"
             else:
                 filename = f"{base_filename}.json"
                 
@@ -4378,13 +4591,13 @@ class NeocorRAG:
                 logger.error(f"保存到临时文件也失败: {e2}")
                 return ""
 
-    def _build_qa_prompts(self, queries: List[QuerySolution], all_gcd_results: List[Dict], skipped_query_indices: Set[int],question_to_gcd_result) -> List[str]:
+    def _build_qa_prompts(self, queries: List[QuerySolution], all_Reretrieval_results: List[Dict], skipped_query_indices: Set[int],question_to_Reretrieval_result) -> List[str]:
         """
         构建包含推理路径的QA prompts
         
         Args:
             queries: 查询解决方案列表
-            all_gcd_results: GCD结果列表
+            all_Reretrieval_results: Reretrieval结果列表
             skipped_query_indices: 跳过的查询索引集合
             
         Returns:
@@ -4392,14 +4605,14 @@ class NeocorRAG:
         """
         all_qa_messages = []
 
-        for query_solution in tqdm(queries, desc="Building GCD prompts"):
-            # 获取对应的GCD结果
-            gcd_result = question_to_gcd_result.get(query_solution.question)
+        for query_solution in tqdm(queries, desc="Building Reretrieval prompts"):
+            # 获取对应的Reretrieval结果
+            Reretrieval_result = question_to_Reretrieval_result.get(query_solution.question)
 
-            # 如果GCD预测为空或没有找到结果，使用默认方法
+            # 如果Reretrieval预测为空或没有找到结果，使用默认方法
             if (query_solution.question in [queries[i].question for i in skipped_query_indices] or
-                gcd_result is None or
-                gcd_result.get("prediction", "") == "" or gcd_result.get("prediction", "") == []):
+                Reretrieval_result is None or
+                Reretrieval_result.get("prediction", "") == "" or Reretrieval_result.get("prediction", "") == []):
 
                 logger.info(f"Using default method for query: {query_solution.question}")
                 # 使用默认的RAG方法构建prompt
@@ -4422,26 +4635,26 @@ class NeocorRAG:
                 all_qa_messages.append(
                     self.prompt_template_manager.render(name=f'rag_qa_{prompt_dataset_name}', prompt_user=prompt_user))
             else:
-                # 使用GCD结果构建prompt
+                # 使用Reretrieval结果构建prompt
                 prompt_user = ''
                 # 安全地获取passage，避免索引越界
-                gcd_passages = gcd_result.get("passage", [])
+                Reretrieval_passages = Reretrieval_result.get("passage", [])
                 # 限制passage数量，避免超过qa_top_k
-                max_passages = min(len(gcd_passages), self.global_config.qa_top_k)
-                gcd_passages = gcd_passages[:max_passages]
+                max_passages = min(len(Reretrieval_passages), self.global_config.qa_top_k)
+                Reretrieval_passages = Reretrieval_passages[:max_passages]
                 
-                for passage in gcd_passages:
+                for passage in Reretrieval_passages:
                     prompt_user += f'Wikipedia Title: {passage}\n'
-                prompt_user += '# Question: ' + gcd_result.get("question") + '\n\n'
-                prompt_user += f'# Information association paths: {gcd_result.get("prediction")}\n\n'
+                prompt_user += '# Question: ' + Reretrieval_result.get("question") + '\n\n'
+                prompt_user += f'# Information association paths: {Reretrieval_result.get("prediction")}\n\n'
                 prompt_user += '\nThought: '
 
                 if self.prompt_template_manager.is_template_name_valid(name=f'rag_qa_{self.global_config.dataset}'):
                     prompt_dataset_name = self.global_config.dataset
                 else:
                     logger.debug(
-                        f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using GCD's prompt template instead.")
-                    prompt_dataset_name = 'gcd'
+                        f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using Reretrieval's prompt template instead.")
+                    prompt_dataset_name = 'Reretrieval'
 
                 all_qa_messages.append(
                     self.prompt_template_manager.render(name=f'rag_qa_{prompt_dataset_name}', prompt_user=prompt_user))
@@ -4450,7 +4663,7 @@ class NeocorRAG:
 
     def _build_default_qa_prompts(self, queries: List[QuerySolution]) -> List[str]:
         """
-        构建默认的QA prompts（不使用GCD）
+        构建默认的QA prompts（不使用Reretrieval）
         
         Args:
             queries: 查询解决方案列表

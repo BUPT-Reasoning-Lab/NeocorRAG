@@ -30,7 +30,7 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
         logger.debug(
             f"Initializing {self.__class__.__name__}'s embedding model with params: {self.embedding_config.model_init_params}")
 
-        def get_device():  # 获取设备函数
+        def get_device():  # Get device function
             if torch.cuda.is_available():
                 return torch.device("cuda")
             elif torch.backends.mps.is_available():
@@ -39,17 +39,17 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
                 return torch.device("cpu")
 
         print("嵌入器加载")
-        self.device = get_device()  # 获取设备
+        self.device = get_device()  # Get device
         print(self.device)
         # self.embedding_model = AutoModel.from_pretrained('/home/pengshiyao/RAG_X/RAG_platfrom/RAG_platfrom/rag/Model/NV-Embed-v2',trust_remote_code=True,device_map="auto")
-        self.model = AutoModel.from_pretrained(  # 加载模型
+        self.model = AutoModel.from_pretrained(  # Load model
             self.embedding_model_name, device_map=self.device
         )
-        self.tokenizer = AutoTokenizer.from_pretrained(  # 加载分词器
+        self.tokenizer = AutoTokenizer.from_pretrained(  # Load tokenizer
             self.embedding_model_name, device_map=self.device
         )
 
-        # self.model = self.model.to(self.device)  # 将模型移动到设备上
+        # self.model = self.model.to(self.device)  # Move model to device
         print('embedding rebuild success')
         print(f"当前编码器处理上限为{self.tokenizer.model_max_length}")
         print(f"当前编码器处理向量纬度为{self.model.config.hidden_size}")
@@ -72,9 +72,9 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
                 "trust_remote_code": False,
                 # "torch_dtype": "auto",
                 'device_map': "auto",  # added this line to use multiple GPUs
-                "local_files_only": True,  # 添加此参数强制使用本地文件
-                "use_auth_token": False,  # 禁用认证
-                "revision": "main",  # 使用主分支
+                            "local_files_only": True,  # Add this parameter to force using local files
+            "use_auth_token": False,  # Disable authentication
+            "revision": "main",  # Use main branch
                 "offline_mode": True,
             },
             "encode_params": {
@@ -105,10 +105,10 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
         """
         if max_length is None:
             max_length = self.tokenizer.model_max_length
-            if max_length > 10000000000000000:  # 处理无限大的情况
+            if max_length > 10000000000000000:  # Handle infinite case
                 max_length = 512
         
-        # 对所有文本进行批处理编码
+                    # Batch encode all texts
         inputs = self.tokenizer(
             texts,
             return_tensors="pt",
@@ -117,14 +117,14 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
             max_length=max_length
         )
         
-        # 将输入移到设备上
+                    # Move input to device
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
         
-        # 批处理推理
+                    # Batch inference
         with torch.no_grad():
             outputs = self.model(**inputs)
         
-        # 获取平均池化的嵌入向量
+                    # Get average pooled embedding vectors
         embeddings = outputs.last_hidden_state.mean(dim=1)  # [batch_size, hidden_size]
         
         return embeddings
@@ -152,12 +152,12 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
 
         logger.debug(f"Calling optimized {self.__class__.__name__} with batch_size={batch_size}, total_texts={len(texts)}")
         
-        # 真正的批处理实现
+        # Real batch processing implementation
         if len(texts) <= batch_size:
-            # 如果文本数量不超过batch_size，一次性处理所有文本
+            # If text count doesn't exceed batch_size, process all texts at once
             results = self.batch_vectorize_texts(texts, max_length)
         else:
-            # 如果文本数量超过batch_size，分批处理
+            # If text count exceeds batch_size, process in batches
             pbar = tqdm(total=len(texts), desc="Optimized Batch Encoding")
             batch_results = []
             for i in range(0, len(texts), batch_size):
@@ -168,11 +168,11 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
             pbar.close()
             results = torch.cat(batch_results, dim=0)
 
-        # 转换为numpy数组
+                    # Convert to numpy array
         if isinstance(results, torch.Tensor):
             results = results.cpu().numpy()
         
-        # 归一化处理
+        # Normalization processing
         if self.embedding_config.norm:
             results = (results.T / np.linalg.norm(results, axis=1)).T
 
@@ -195,7 +195,7 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
         results = []
         for text in tqdm(texts):
             results.append(self.vectorize_chunk(text,"sentence"))
-        results = torch.stack(results)  # TODO 使用stack而不是cat，因为现在每个结果都是tensor
+        results = torch.stack(results)  # TODO Use stack instead of cat, because now each result is a tensor
 
         if isinstance(results, torch.Tensor):
             results = results.cpu()
@@ -205,7 +205,7 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
 
         return results
 
-    # 基于token的分解
+            # Token-based decomposition
     def token_batch_text(self, tokens, max_length, batch, batches):
         """
         将文本按照最大长度进行分块
@@ -215,24 +215,24 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
         batch 当前批次
         :return: 分块后的文本列表
         """
-        token_count = 0  # 初始化token计数
+        token_count = 0  # Initialize token count
 
-        for token in tokens:  # 遍历tokens
+        for token in tokens:  # Iterate through tokens
             token_length = len(
                 self.tokenizer.encode(token, add_special_tokens=False)
-            )  # 计算token长度
-            if token_count + token_length <= max_length:  # 判断是否超出最大长度
-                batch.append(token)  # 将token添加到当前批次
-                token_count += token_length  # 更新token计数
+            )  # Calculate token length
+            if token_count + token_length <= max_length:  # Check if exceeds maximum length
+                batch.append(token)  # Add token to current batch
+                token_count += token_length  # Update token count
             else:
-                # TODO 这里是否用空格还是空字符，这里不是英文单词，应该不需要
-                batches.append("".join(batch))  # 将当前批次转换为字符串并添加到批次列表
-                batch = [token]  # 创建新的批次并添加当前token
-                token_count = token_length  # 更新token计数为当前token长度
+                # TODO Whether to use space or empty character here, this is not English words, should not need
+                batches.append("".join(batch))  # Convert current batch to string and add to batch list
+                batch = [token]  # Create new batch and add current token
+                token_count = token_length  # Update token count to current token length
 
         # Don't forget to add the last batch
-        if batch:  # 如果最后一个批次非空
-            batches.append("".join(batch))  # 将最后一个批次转换为字符串并添加到批次列表
+        if batch:  # If last batch is not empty
+            batches.append("".join(batch))  # Convert last batch to string and add to batch list
 
     def split_text_into_sentences(self,text: str) -> List[str]:
         """
@@ -240,44 +240,44 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
         :param text: 输入的中文文本
         :return: 拆分后的句子列表
         """
-        # 中文句子结束标点符号
+        # Chinese sentence ending punctuation marks
         chinese_pattern = r'([。！？；.]|!{1,}|\?{1,}|;{1,}|\[desc\]\n)'
 
-        # 使用正则表达式进行分割
+        # Use regex for splitting
         sentences = re.split(chinese_pattern, text)
 
-        # 重新组合句子和标点
+        # Recombine sentences and punctuation
         result = []
         current_sentence = ""
         for i in range(0, len(sentences) - 1, 2):
-            if sentences[i].strip():  # 如果不是空字符串
+            if sentences[i].strip():  # If not empty string
                 current_sentence = sentences[i] + (sentences[i + 1] if i + 1 < len(sentences) else "")
                 current_sentence = current_sentence.strip()
-                if current_sentence:  # 如果不是空句子
+                if current_sentence:  # If not empty sentence
                     result.append(current_sentence)
 
-        # 处理最后一个片段
+        # Process the last fragment
         if len(sentences) % 2 == 1 and sentences[-1].strip():
             result.append(sentences[-1].strip())
 
         return result
-    # 尽可能的依据句子粒度去处理区块
+            # Process blocks based on sentence granularity as much as possible
     def sentence_batch_text(self, text, max_length, batch, batches):
         current_length = 0
-        # 将文本依照句子进行分块
+        # Split text into chunks according to sentences
         contents = self.split_text_into_sentences(text)
         for sentence in contents:
             sentence_tokens = self.tokenizer.tokenize(sentence)
             sentence_length = len(sentence_tokens)
-            # 如果当前batch加上新句子不超过最大长度，则添加到当前batch
+            # If current batch plus new sentence doesn't exceed maximum length, add to current batch
             if current_length + sentence_length <= max_length:
                 batch.append(sentence)
                 current_length += sentence_length
             else:
-                # 如果当前batch不为空,我们处理之前的句子
+                # If current batch is not empty, we process previous sentences
                 if batch:
-                    if current_length > max_length:  # 这种情况理论上永远不可能达到，因为current_length之前如果超过限制已经被处理过了
-                        # 本身就已经超过了处理的上限,依据token做拆分并加入batches
+                    if current_length > max_length:  # This situation theoretically should never be reached, because current_length would have been processed before if it exceeded the limit
+                        # Already exceeds processing limit, split by token and add to batches
                         if len(batch) > 1:
                             logger.warning(f"编码way==sentence时，出现数据批次异常 in {text}")
                         for content in batch:
@@ -287,26 +287,26 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
                         batch = [sentence]
                         current_length = sentence_length
                 else:
-                    # 当前句子超过限制
+                    # Current sentence exceeds limit
                     self.token_batch_text(sentence_tokens, max_length, [], batches)
 
     def vectorize_chunk(self, chunk,way="maxToken") ->  torch.Tensor:
         try:
-            text = chunk  # 获取文本
+            text = chunk  # Get text
 
-            tokens = self.tokenizer.tokenize(text)  # 分词
+            tokens = self.tokenizer.tokenize(text)  # Tokenize
 
             max_length = (
                 self.tokenizer.model_max_length
-            )  # 获取模型的最大序列长度
+            )  # Get model's maximum sequence length
             if max_length>10000000000000000:#有些模型没有预定义的最大输入长度，会返回一个极大的数值来表示“无限”或“无限制”。但实际还是取决于其基座模型，比如这里是基于bert的，最后还是512
                 max_length=512
             # print(max_length)
-            #TODO 后续增加对于表格的单独处理
+            #TODO Add separate processing for tables later
 
-            #当文本可以直接编码时
+            #When text can be directly encoded
             if max_length>=len(tokens):
-                # 直接对整个文本进行编码
+                # Directly encode the entire text
                 inputs = self.tokenizer(
                     text,
                     return_tensors="pt",
@@ -318,12 +318,12 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
                 with torch.no_grad():
                     outputs = self.model(**inputs)
 
-                # 获取embedding
+                # Get embedding
                 embedding = outputs.last_hidden_state.mean(dim=1)  # [1, hidden_size]
-                return embedding.squeeze(0)  # .tolist()转换为一维列表返回 这样避免返回的是嵌套列表
+                return embedding.squeeze(0)  # .tolist() converts to 1D list return, avoiding nested list return
             else:
-                batches = []  # 初始化批次列表
-                batch = []  # 初始化当前批次
+                batches = []  # Initialize batch list
+                batch = []  # Initialize current batch
 
                 if way=="maxToken":
                     self.token_batch_text( tokens, max_length, batch, batches)
@@ -337,34 +337,34 @@ class BGEenV15EmbeddingModel(BaseEmbeddingModel):
                     print("Sentence embeddings:", sentence_embeddings)
                     return sentence_embeddings
 
-                embeddings = []  # 初始化嵌入向量列表
-                # target_dim = self.model.config.hidden_size  # 获取模型的隐藏层维度
-                # print(target_dim)#最后一层输出的张量维度是 1024
+                embeddings = []  # Initialize embedding vector list
+                # target_dim = self.model.config.hidden_size  # Get model's hidden layer dimension
+# print(target_dim)#Last layer output tensor dimension is 1024
 
-                for batch in batches:  # 遍历批次
+                for batch in batches:  # Iterate through batches
                     inputs = self.tokenizer(
                         batch, return_tensors="pt", padding=True, truncation=True,
                         max_length=max_length
-                    )  # 根据批次生成输入张量
-                    inputs = {k: v.to(self.device) for k, v in inputs.items()}  # 将输入张量移到设备上
+                    )  # Generate input tensor based on batch
+                    inputs = {k: v.to(self.device) for k, v in inputs.items()}  # Move input tensor to device
                     with torch.no_grad():
-                         outputs = self.model(**inputs)  # 模型推理
+                         outputs = self.model(**inputs)  # Model inference
                     # Taking the mean of the hidden states to obtain an embedding for the batch
-                    embedding = outputs.last_hidden_state.mean(dim=1)  # 获取embedding [1, hidden_size]
-                    embeddings.append(embedding) # 将embedding添加到嵌入向量列表
+                                        embedding = outputs.last_hidden_state.mean(dim=1)  # Get embedding [1, hidden_size]
+                    embeddings.append(embedding) # Add embedding to embedding vector list
 
-                #embeddings是一个列表，每个元素是一个batch的张量，将多段内容的长文本，最后处理为一个张量，但需要保证每个向量的维度是一样的
+                #embeddings is a list, each element is a batch tensor, process long text with multiple segments into a single tensor, but need to ensure each vector has the same dimension
                 # Concatenate the embeddings to make averaging easier
-                all_embeddings = torch.cat(embeddings)  # 将所有的embedding连接在一起
+                                all_embeddings = torch.cat(embeddings)  # Connect all embeddings together
 
-                averaged_embedding = all_embeddings.mean(dim=0)  # 计算平均embedding
+                averaged_embedding = all_embeddings.mean(dim=0)  # Calculate average embedding
 
-                averaged_embedding_list = averaged_embedding  # .tolist()将平均embedding转换为列表
+                averaged_embedding_list = averaged_embedding  # Convert average embedding to list
 
-                return averaged_embedding_list  # 返回平均embedding列表
+                return averaged_embedding_list  # Return average embedding list
                 # return self.model.encode(text)
 
-        except Exception as e:  # 捕获异常
+        except Exception as e:  # Catch exception
             print("error in chunk :",chunk,"\nwith reason :",e)
-            raise  # 抛出异常
+            raise  # Raise exception
 

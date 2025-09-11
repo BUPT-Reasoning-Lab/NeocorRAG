@@ -27,7 +27,7 @@ class NVEmbedV2EmbeddingModel(BaseEmbeddingModel):
         # Initializing the embedding model
         logger.debug(f"Initializing {self.__class__.__name__}'s embedding model with params: {self.embedding_config.model_init_params}")
 
-        def get_device():  # 获取设备函数
+        def get_device():  # Get device function
             if torch.cuda.is_available():
                 return torch.device("cuda")
             elif torch.backends.mps.is_available():
@@ -36,7 +36,7 @@ class NVEmbedV2EmbeddingModel(BaseEmbeddingModel):
                 return torch.device("cpu")
 
         print("嵌入器加载")
-        self.device = get_device()  # 获取设备
+        self.device = get_device()  # Get device
         print(self.device)
         self.embedding_model = AutoModel.from_pretrained('/home/pengshiyao/RAG_X/RAG_platfrom/RAG_platfrom/rag/Model/NV-Embed-v2',trust_remote_code=True,device_map="auto")
         # self.embedding_model = AutoModel.from_pretrained(**self.embedding_config.model_init_params)
@@ -60,9 +60,9 @@ class NVEmbedV2EmbeddingModel(BaseEmbeddingModel):
                 "trust_remote_code": False,
                 # "torch_dtype": "auto",
                 'device_map': "auto",  # added this line to use multiple GPUs
-                "local_files_only": True,  # 添加此参数强制使用本地文件
-                "use_auth_token": False,  # 禁用认证
-                "revision": "main",  # 使用主分支
+                            "local_files_only": True,  # Add this parameter to force using local files
+            "use_auth_token": False,  # Disable authentication
+            "revision": "main",  # Use main branch
                 "offline_mode": True,
             },
             "encode_params": {

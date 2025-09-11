@@ -61,24 +61,33 @@ python main.py --dataset hotpotqa --generation_mode beam --k 3
 
 **Required Parameters:**
 - `--dataset`: Dataset name (default: nq_rear)
-- `--llm_name`: Generation LLM model name
-- `--graph_llm_name`: Graph construction LLM model name
-- `--embedding_name`: Embedding model name
+- `--llm_name`: Generation LLM model name (default: llama-3.2-3b-instruct)
+- `--graph_llm_name`: Graph construction LLM model name (default: llama-3.3-70b-instruct)
+- `--embedding_name`: Embedding model name for initial document retrieval (default: NV-Embed-v2)
+- `--Reretrieval_llm_name`: Reretrieval LLM model name for evidence chain mining (default: llama-3.2-3b-instruct)
+- `--Reretrieval_embedding_name`: Reretrieval embedding model name for evidence chain mining (default: bge-large-en-v1.5)
 
 **Optional Parameters:**
 - `--generation_mode`: Generation mode (greedy/beam/sampling/group-beam/beam-early-stopping/group-beam-early-stopping, default: beam)
 - `--k`: Number of paths to generate (default: 5)
 - `--openie_mode`: OpenIE mode (online/offline, default: online)
 - `--generate_mode`: Generation mode (online/offline, default: online)
-- `--output_method_name`: Output method name for creating subdirectories
-- `--reflection_top_n`: Top-N documents to keep directly in path reflection (default: 3)
+- `--output_method_name`: Output method name for organizing output files in subfolders
+- `--reflection_top_n`: Number of top documents to keep directly in path reflection (default: 3)
 
 **API Configuration Parameters:**
 - `--llm_base_url`: Generation LLM base URL
 - `--llm_api_key`: Generation LLM API key
 - `--graph_llm_base_url`: Graph construction LLM base URL
 - `--graph_llm_api_key`: Graph construction LLM API key
-- `--gcd_llm_name`: GCD generation LLM name
+
+**Note:** `--embedding_name` is used for initial document retrieval, while `--Reretrieval_embedding_name` is used for evidence chain mining and path generation. Both are essential for the Reretrieval functionality.
+
+### Parameter Details
+
+**Reretrieval-Specific Parameters:**
+- `--Reretrieval_llm_name`: This LLM is specifically used for evidence chain mining and constrained decoding during the retrieval process
+- `--Reretrieval_embedding_name`: This embedding model is used for semantic similarity calculations during evidence chain mining and path generation
 
 ### Usage Examples
 
@@ -90,7 +99,9 @@ python main.py \
     --llm_base_url https://api.openai.com/v1 \
     --llm_name gpt-4o-mini \
     --graph_llm_name gpt-4o-mini \
+    --Reretrieval_llm_name gpt-4o-mini \
     --embedding_name nvidia/NV-Embed-v2 \
+    --Reretrieval_embedding_name bge-large-en-v1.5 \
     --generation_mode beam \
     --k 3
 ```
@@ -121,7 +132,9 @@ python main.py \
     --llm_name meta-llama/Llama-3.3-70B-Instruct \
     --graph_llm_base_url http://localhost:8000/v1 \
     --graph_llm_name meta-llama/Llama-3.3-70B-Instruct \
+    --Reretrieval_llm_name meta-llama/Llama-3.2-3B-Instruct \
     --embedding_name nvidia/NV-Embed-v2 \
+    --Reretrieval_embedding_name bge-large-en-v1.5 \
     --generation_mode beam \
     --k 3
 ```
@@ -137,6 +150,7 @@ python main.py \
     --dataset hotpotqa \
     --llm_name meta-llama/Llama-3.3-70B-Instruct \
     --graph_llm_name meta-llama/Llama-3.3-70B-Instruct \
+    --Reretrieval_llm_name meta-llama/Llama-3.2-3B-Instruct \
     --openie_mode offline \
     --generate_mode offline
 ```
@@ -148,7 +162,8 @@ python main.py \
     --dataset hotpotqa \
     --output_method_name "experiment_v1_beam_search" \
     --generation_mode beam \
-    --k 3
+    --k 3 \
+    --Reretrieval_embedding_name bge-large-en-v1.5
 ```
 
 #### 5. Adjust Path Reflection Parameters
@@ -158,31 +173,9 @@ python main.py \
     --dataset hotpotqa \
     --reflection_top_n 5 \
     --generation_mode beam \
-    --k 3
+    --k 3 \
+    --Reretrieval_embedding_name bge-large-en-v1.5
 ```
-
-### Configuration
-
-#### Default Configuration
-
-NeocorRAG uses the following default configurations:
-
-**Retrieval Configuration:**
-- `retrieval_top_k`: 300 (number of retrieved documents)
-- `linking_top_k`: 30 (number of linked nodes)
-- `gcd_top_k`: 5 (number of GCD constraint encodings)
-- `qa_top_k`: 5 (number of QA documents)
-
-**GCD Methods:**
-- `gcd_methods`: ["add-relation", "relation_filter", "dynamic_search"]
-- `enable_path_filter`: True
-- `enable_path_reflection`: True
-- `enable_path_reflection_analysis`: True
-
-**Generation Configuration:**
-- `max_qa_steps`: 3
-- `qa_inference_mode`: "batch"
-- `max_concurrent_requests`: 100
 
 ### Project Structure
 
@@ -283,16 +276,18 @@ python main.py --dataset hotpotqa --generation_mode beam --k 3
 
 **必需参数:**
 - `--dataset`: 数据集名称 (默认: nq_rear)
-- `--llm_name`: 生成LLM模型名称
-- `--graph_llm_name`: 图构建LLM模型名称
-- `--embedding_name`: 嵌入模型名称
+- `--llm_name`: 生成LLM模型名称 (默认: llama-3.2-3b-instruct)
+- `--graph_llm_name`: 图构建LLM模型名称 (默认: llama-3.3-70b-instruct)
+- `--embedding_name`: 初始文档检索嵌入模型名称 (默认: NV-Embed-v2)
+- `--Reretrieval_llm_name`: 重检索LLM模型名称，用于证据链挖掘 (默认: llama-3.2-3b-instruct)
+- `--Reretrieval_embedding_name`: 重检索嵌入模型名称，用于证据链挖掘 (默认: bge-large-en-v1.5)
 
 **可选参数:**
 - `--generation_mode`: 生成模式 (greedy/beam/sampling/group-beam/beam-early-stopping/group-beam-early-stopping, 默认: beam)
 - `--k`: 生成路径数量 (默认: 5)
 - `--openie_mode`: OpenIE模式 (online/offline, 默认: online)
 - `--generate_mode`: 生成模式 (online/offline, 默认: online)
-- `--output_method_name`: 输出方法名称，用于创建子文件夹
+- `--output_method_name`: 输出方法名称，用于组织输出文件到子文件夹
 - `--reflection_top_n`: 路径反射时前n个文档直接保留 (默认: 3)
 
 **API配置参数:**
@@ -300,7 +295,14 @@ python main.py --dataset hotpotqa --generation_mode beam --k 3
 - `--llm_api_key`: 生成LLM API密钥
 - `--graph_llm_base_url`: 图构建LLM基础URL
 - `--graph_llm_api_key`: 图构建LLM API密钥
-- `--gcd_llm_name`: GCD生成LLM名称
+
+**注意:** `--embedding_name` 用于初始文档检索，而 `--Reretrieval_embedding_name` 用于证据链挖掘和路径生成。这两个参数都是重检索功能所必需的。
+
+### 参数详细说明
+
+**重检索专用参数:**
+- `--Reretrieval_llm_name`: 此LLM专门用于检索过程中的证据链挖掘和约束解码
+- `--Reretrieval_embedding_name`: 此嵌入模型用于证据链挖掘和路径生成过程中的语义相似度计算
 
 ### 使用示例
 
@@ -312,7 +314,9 @@ python main.py \
     --llm_base_url https://api.openai.com/v1 \
     --llm_name gpt-4o-mini \
     --graph_llm_name gpt-4o-mini \
+    --Reretrieval_llm_name gpt-4o-mini \
     --embedding_name nvidia/NV-Embed-v2 \
+    --Reretrieval_embedding_name bge-large-en-v1.5 \
     --generation_mode beam \
     --k 3
 ```
@@ -343,7 +347,9 @@ python main.py \
     --llm_name meta-llama/Llama-3.3-70B-Instruct \
     --graph_llm_base_url http://localhost:8000/v1 \
     --graph_llm_name meta-llama/Llama-3.3-70B-Instruct \
+    --Reretrieval_llm_name meta-llama/Llama-3.2-3B-Instruct \
     --embedding_name nvidia/NV-Embed-v2 \
+    --Reretrieval_embedding_name bge-large-en-v1.5 \
     --generation_mode beam \
     --k 3
 ```
@@ -359,6 +365,7 @@ python main.py \
     --dataset hotpotqa \
     --llm_name meta-llama/Llama-3.3-70B-Instruct \
     --graph_llm_name meta-llama/Llama-3.3-70B-Instruct \
+    --Reretrieval_llm_name meta-llama/Llama-3.2-3B-Instruct \
     --openie_mode offline \
     --generate_mode offline
 ```
@@ -370,7 +377,8 @@ python main.py \
     --dataset hotpotqa \
     --output_method_name "experiment_v1_beam_search" \
     --generation_mode beam \
-    --k 3
+    --k 3 \
+    --Reretrieval_embedding_name bge-large-en-v1.5
 ```
 
 #### 5. 调整路径反射参数
@@ -380,31 +388,9 @@ python main.py \
     --dataset hotpotqa \
     --reflection_top_n 5 \
     --generation_mode beam \
-    --k 3
+    --k 3 \
+    --Reretrieval_embedding_name bge-large-en-v1.5
 ```
-
-### 配置说明
-
-#### 默认配置
-
-NeocorRAG使用以下默认配置：
-
-**检索配置:**
-- `retrieval_top_k`: 300 (检索文档数量)
-- `linking_top_k`: 30 (链接节点数量)
-- `gcd_top_k`: 5 (GCD约束编码数量)
-- `qa_top_k`: 5 (QA文档数量)
-
-**GCD方法:**
-- `gcd_methods`: ["add-relation", "relation_filter", "dynamic_search"]
-- `enable_path_filter`: True
-- `enable_path_reflection`: True
-- `enable_path_reflection_analysis`: True
-
-**生成配置:**
-- `max_qa_steps`: 3
-- `qa_inference_mode`: "batch"
-- `max_concurrent_requests`: 100
 
 ### 项目结构
 

@@ -104,54 +104,54 @@ class PromptTemplateManager:
 
     def render(self, name: str, **kwargs) -> Union[str, List[Dict[str, Any]]]:
         """
-        渲染模板函数，将模板中的占位符替换为实际值。
+        Render template function, replace placeholders in template with actual values.
 
-        参数:
-            name (str): 模板的名称，用于获取对应的模板内容
-            **kwargs: 用于替换模板中占位符的键值对参数
+        Args:
+            name (str): Template name for getting corresponding template content
+            **kwargs: Key-value pair parameters for replacing placeholders in template
 
-        返回:
+        Returns:
             Union[str, List[Dict[str, Any]]]: 
-                - 如果模板是单个字符串，返回渲染后的字符串
-                - 如果模板是聊天历史列表，返回渲染后的聊天历史列表
+                - If template is a single string, return rendered string
+                - If template is a chat history list, return rendered chat history list
 
-        异常:
-            ValueError: 当缺少必需的变量时抛出
+        Raises:
+            ValueError: When required variables are missing
         """
-        # 获取指定名称的模板
+        # Get template with specified name
         template = self.get_template(name)
         
         if isinstance(template, Template):
-            # 处理单个字符串模板的情况
+            # Handle single string template case
             try:
-                # 使用substitute方法替换模板中的占位符
-                # 例如：如果模板是"Hello {name}"，kwargs是{"name": "World"}
-                # 结果将是"Hello World"
+                # Use substitute method to replace placeholders in template
+                # For example: if template is "Hello {name}" and kwargs is {"name": "World"}
+                # Result will be "Hello World"
                 result = template.substitute(**kwargs)
-                logger.debug(f"成功渲染模板 '{name}'，使用的变量: {kwargs}。")
+                logger.debug(f"Successfully rendered template '{name}' with variables: {kwargs}.")
                 return result
             except KeyError as e:
-                # 如果缺少必需的变量，记录错误并抛出异常
-                logger.error(f"模板 '{name}' 缺少变量: {e}")
-                raise ValueError(f"模板 '{name}' 缺少变量: {e}")
+                # If required variables are missing, log error and raise exception
+                logger.error(f"Template '{name}' missing variable: {e}")
+                raise ValueError(f"Template '{name}' missing variable: {e}")
             
         elif isinstance(template, list):
-            # 处理聊天历史模板的情况
+            # Handle chat history template case
             try:
-                # 遍历聊天历史列表，对每个消息进行渲染
+                # Iterate through chat history list, render each message
                 rendered_list = [
                     {
-                        "role": item["role"],  # 保持角色不变（如system、user、assistant）
-                        "content": item["content"].substitute(**kwargs)  # 渲染消息内容
+                        "role": item["role"],  # Keep role unchanged (e.g., system, user, assistant)
+                        "content": item["content"].substitute(**kwargs)  # Render message content
                     }
                     for item in template
                 ]
-                logger.debug(f"成功渲染聊天历史模板 '{name}'，使用的变量: {kwargs}。")
+                logger.debug(f"Successfully rendered chat history template '{name}' with variables: {kwargs}.")
                 return rendered_list
             except KeyError as e:
-                # 如果聊天历史中缺少必需的变量，记录错误并抛出异常
-                logger.error(f"聊天历史模板 '{name}' 中缺少变量: {e}")
-                raise ValueError(f"聊天历史模板 '{name}' 中缺少变量: {e}")
+                # If chat history is missing required variables, log error and raise exception
+                logger.error(f"Chat history template '{name}' missing variable: {e}")
+                raise ValueError(f"Chat history template '{name}' missing variable: {e}")
 
     def sync_render(self, name: str, **kwargs) -> Union[str, List[Dict[str, Any]]]:
         return asyncio.run(self.render(name, **kwargs))

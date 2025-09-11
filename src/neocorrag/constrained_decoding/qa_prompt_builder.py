@@ -1,11 +1,11 @@
-import src.neocorrag.graph_constrained_decoding.utils as utils
+import src.neocorrag.constrained_decoding.utils as utils
 import random
 from typing import Callable
 from .trie import MarisaTrie
 import logging
 
 logger = logging.getLogger(__name__)
-# 提示词模板定义
+# Prompt template definitions
 ROG_ROMPT_TEMPLATE = """{instruction}
 
 {input}"""
@@ -17,43 +17,43 @@ PROMPT_TEMPLATE = """{input}
 
 class GraphConstrainedPromptBuilder(object):
     """
-    图约束提示词构建器基类
+    Graph-constrained prompt builder base class
 
-    负责构建基于知识图谱的提示词，并创建用于约束解码的前缀树
+    Responsible for building knowledge graph-based prompts and creating prefix trees for constrained decoding
     """
 
     def __init__(self, tokenizer, prompt="zero-shot", undirected=False, index_path_length=2, add_rule=False,
-                 gcd_methods=None, use_path_tags=True) -> None:
+                 Reretrieval_methods=None, use_path_tags=True) -> None:
         """
-        初始化图约束提示词构建器
+        Initialize graph-constrained prompt builder
 
         Args:
-            tokenizer: 分词器
-            prompt: 提示词模式 ("zero-shot", "few-shot" 等)
-            undirected: 是否使用无向图
-            index_path_length: 图索引路径最大长度
-            add_rule: 是否添加规则推理
-            gcd_methods: GCD方法列表，用于控制各种功能开关
-            use_path_tags: 是否使用<PATH></PATH>标签
+            tokenizer: Tokenizer
+            prompt: Prompt mode ("zero-shot", "few-shot", etc.)
+            undirected: Whether to use undirected graph
+            index_path_length: Maximum graph index path length
+            add_rule: Whether to add rule reasoning
+            Reretrieval_methods: Reretrieval methods list for controlling various features
+            use_path_tags: Whether to use <PATH></PATH> tags
         """
         self.tokenizer = tokenizer
         self.prompt = prompt
         self.undirected = undirected
         self.index_path_length = index_path_length
         self.add_rule = add_rule
-        self.gcd_methods = gcd_methods if gcd_methods is not None else []
+        self.Reretrieval_methods = Reretrieval_methods if Reretrieval_methods is not None else []
         self.use_path_tags = use_path_tags
         self.prompt_template = self.get_prompt_template(self.prompt)
 
     def get_prompt_template(self, template_name):
         """
-        根据模板名称获取对应的提示词模板
+        Get corresponding prompt template by template name
 
         Args:
-            template_name: 模板名称
+            template_name: Template name
 
         Returns:
-            对应的提示词模板字符串
+            Corresponding prompt template string
         """
         try:
             template_name = template_name.upper().replace("-", "_") + "_PROMPT"
@@ -63,15 +63,15 @@ class GraphConstrainedPromptBuilder(object):
 
     def format_input_with_template(self, question, start_entities, docs, choices=[]):
         """
-        使用模板格式化输入
+        Format input using template
 
         Args:
-            question: 问题文本
-            start_entities: 起始实体列表
-            choices: 选项列表（多选题）
+            question: Question text
+            start_entities: Starting entities list
+            choices: Choices list (multiple choice)
 
         Returns:
-            格式化后的输入文本
+            Formatted input text
         """
         if len(choices) > 0:
             return self.prompt_template.format(
@@ -84,15 +84,15 @@ class GraphConstrainedPromptBuilder(object):
 
     def apply_rules(self, graph, rules, source_entities):
         """
-        应用推理规则到知识图谱
+        Apply reasoning rules to knowledge graph
 
         Args:
-            graph: 知识图谱
-            rules: 推理规则列表
-            source_entities: 源实体列表
+            graph: Knowledge graph
+            rules: Reasoning rules list
+            source_entities: Source entities list
 
         Returns:
-            应用规则后得到的路径列表
+            Path list after applying rules
         """
         results = []
         for entity in source_entities:
@@ -160,7 +160,7 @@ class GraphConstrainedPromptBuilder(object):
             (input_text, ground_paths, trie)
         """
         question = question_dict["question"]
-        start_node = question_dict["gcd_entity"]
+        start_node = question_dict["Reretrieval_entity"]
         docs = question_dict.get("docs", [])
         # answer_node = question_dict["a_entity"]
         choices = question_dict.get("choices", [])
@@ -220,9 +220,9 @@ class GraphConstrainedPromptBuilder(object):
 
             # 步骤2：使用新的dfs_all_paths函数找到所有相关路径
             # 检查是否启用关系过滤
-            enable_relation_filter = "relation_filter" in self.gcd_methods
+            enable_relation_filter = "relation_filter" in self.Reretrieval_methods
             # 检查是否启用动态搜索
-            enable_dynamic_search = "dynamic_search" in self.gcd_methods
+            enable_dynamic_search = "dynamic_search" in self.Reretrieval_methods
 
             if enable_dynamic_search:
                 # 使用动态搜索方法
@@ -320,7 +320,7 @@ class GraphConstrainedPromptBuilder(object):
             print(f"Expanded relations: {expanded_relations}")
 
             # 步骤2：使用动态搜索方法
-            enable_dynamic_search = "dynamic_search" in self.gcd_methods
+            enable_dynamic_search = "dynamic_search" in self.Reretrieval_methods
 
             if enable_dynamic_search:
                 logger.info("使用动态搜索路径方法")
@@ -339,7 +339,7 @@ class GraphConstrainedPromptBuilder(object):
                 )
             else:
                 # 降级到默认方法
-                enable_relation_filter = "relation_filter" in self.gcd_methods
+                enable_relation_filter = "relation_filter" in self.Reretrieval_methods
                 paths_list = utils.dfs_all_paths(g, expanded_entities, relation_list=expanded_relations,
                                                  max_length=max_length, enable_relation_filter=enable_relation_filter)
 
@@ -384,7 +384,7 @@ class GraphConstrainedPromptBuilder(object):
             构建好的输入查询字符串
         """
         question = question_dict["question"]
-        start_node = question_dict.get("gcd_entity", [])
+        start_node = question_dict.get("Reretrieval_entity", [])
         docs = question_dict.get("docs", [])
 
         # TODO 追加筛选
@@ -532,9 +532,9 @@ class GraphConstrainedPromptBuilder(object):
 
 class PathGenerationPromptBuilder(GraphConstrainedPromptBuilder):
     """
-    路径生成提示词构建器
+    Path generation prompt builder
 
-    专门用于生成推理路径的提示词构建器
+    Specialized prompt builder for generating reasoning paths
     """
     ZERO_SHOT_PROMPT = """Given a question, please generate some inference paths starting from the topic entity in the candidate document to answer this question.
 
@@ -556,7 +556,7 @@ Reasoning path:
     {docs}
     Reasoning path:
     """
-    # TODO 添加 few shot 提示词docs
+    # TODO Add few shot prompt docs
     FEW_SHOT_PROMPT = """Reasoning path is a sequence of triples in the KG that connects the topic entities in the question to answer entities. Given a question, please generate some reasoning paths in the KG starting from the topic entities to answer the question.
 
 # Question:
@@ -597,12 +597,12 @@ Ethiopia -> government.governmental_jurisdiction.governing_officials -> m.0l0j4x
 
 class JointReasoningPromptBuilder(GraphConstrainedPromptBuilder):
     """
-    联合推理提示词构建器
+    Joint reasoning prompt builder
 
-    同时生成推理路径和答案的提示词构建器
+    Prompt builder that generates both reasoning paths and answers
     """
-    PATH_START_TOKEN = "<PATH>"  # 路径开始标记
-    PATH_END_TOKEN = "</PATH>"  # 路径结束标记
+    PATH_START_TOKEN = "<PATH>"  # Path start marker
+    PATH_END_TOKEN = "</PATH>"  # Path end marker
 
     ZERO_SHOT_PROMPT = """Reasoning path is a sequence of triples in the KG that connects the topic entities in the question to answer entities. It should start with <PATH> and end with </PATH>. When given a question, please generate some reasoning paths in the KG starting from the topic entities that you believe can aid in answering it. Then, use these reasoning paths to derive the answer to the question.
 
@@ -661,9 +661,9 @@ class JointReasoningPromptBuilder(GraphConstrainedPromptBuilder):
 
 class PathGenerationWithAnswerPromptBuilder(JointReasoningPromptBuilder):
     """
-    带答案的路径生成提示词构建器
+    Path generation with answer prompt builder
 
-    继承自JointReasoningPromptBuilder，专门用于生成推理路径和答案
+    Inherits from JointReasoningPromptBuilder, specialized for generating reasoning paths and answers
     """
     ZERO_SHOT_PROMPT = """Reasoning path is a sequence of triples in the KG that connects the topic entities in the question to answer entities. Given a question, please generate some reasoning paths in the KG starting from the topic entities to answer the question.
 
@@ -685,7 +685,7 @@ class PathGenerationWithAnswerPromptBuilder(JointReasoningPromptBuilder):
 """
 
     def __init__(self, tokenizer, prompt="zero-shot", undirected=False, index_path_length=2, add_rule=False,
-                 gcd_methods=None, use_path_tags=True) -> None:
+                 Reretrieval_methods=None, use_path_tags=True) -> None:
         """
         初始化带答案的路径生成提示词构建器
 
@@ -695,18 +695,18 @@ class PathGenerationWithAnswerPromptBuilder(JointReasoningPromptBuilder):
             undirected: 是否使用无向图
             index_path_length: 图索引路径最大长度
             add_rule: 是否添加规则推理
-            gcd_methods: GCD方法列表，用于控制各种功能开关
+            Reretrieval_methods: Reretrieval方法列表，用于控制各种功能开关
             use_path_tags: 是否使用<PATH></PATH>标签
         """
-        super().__init__(tokenizer, prompt, undirected, index_path_length, add_rule, gcd_methods, use_path_tags)
-        self.gcd_methods = gcd_methods if gcd_methods is not None else []
+        super().__init__(tokenizer, prompt, undirected, index_path_length, add_rule, Reretrieval_methods, use_path_tags)
+        self.Reretrieval_methods = Reretrieval_methods if Reretrieval_methods is not None else []
 
 
 class RetrievalPromptBuilder(GraphConstrainedPromptBuilder):
     """
-    检索提示词构建器
+    Retrieval prompt builder
 
-    用于实体、关系和三元组检索的提示词构建器
+    Prompt builder for entity, relation and triple retrieval
     """
     entity_template = '''Question: {question}
 Please generate entities that are relevant to the question.'''
@@ -716,7 +716,7 @@ Please generate relations that are relevant to the question.'''
 Please generate triples that are relevant to the question.'''
 
     def __init__(self, tokenizer, prompt="zero-shot", undirected=False, index_path_length=2, add_rule=False,
-                 gcd_methods=None) -> None:
+                 Reretrieval_methods=None) -> None:
         """
         初始化检索提示词构建器
 
@@ -726,14 +726,14 @@ Please generate triples that are relevant to the question.'''
             undirected: 是否使用无向图
             index_path_length: 图索引路径最大长度
             add_rule: 是否添加规则推理
-            gcd_methods: GCD方法列表，用于控制各种功能开关
+            Reretrieval_methods: Reretrieval方法列表，用于控制各种功能开关
         """
         self.tokenizer = tokenizer
         self.prompt = prompt
         self.undirected = undirected
         self.index_path_length = index_path_length
         self.add_rule = add_rule
-        self.gcd_methods = gcd_methods if gcd_methods is not None else []
+        self.Reretrieval_methods = Reretrieval_methods if Reretrieval_methods is not None else []
 
     def apply_rules(self, graph, rules, source_entities):
         """
@@ -861,11 +861,11 @@ Please generate triples that are relevant to the question.'''
 
 class PromptBuilder(object):
     """
-    通用提示词构建器
+    General prompt builder
 
-    用于构建各种类型的问答提示词，支持多种推理模式
+    Used for building various types of QA prompts, supports multiple reasoning modes
     """
-    # 指令模板定义
+    # Instruction template definitions
     ROG_SAQ_INSTRUCTION = """Please answer the following questions. Please keep the answer as simple as possible and return all the possible answer as a list."""
     MCQ_INSTRUCTION = """Please answer the following questions. Please select the answers from the given choices and return the answer only."""
     SAQ_INSTRUCTION = """Please answer the given question. Please keep the answer as simple as possible and only return answers. Please return each answer at a new line."""
@@ -877,15 +877,15 @@ class PromptBuilder(object):
     MCQ_EXPLAIN_INSTRUCTION = """Based on the reasoning paths, please select the answers from the given choices and explain why."""
     SAQ_EXPLAIN_INSTRUCTION = """Based on the reasoning paths, please answer the given question and explain why."""
 
-    # 提示词组件
-    COT = """ Let's think it step by step."""  # 思维链提示
-    EXPLAIN = """ Please explain your answer."""  # 解释提示
-    QUESTION = """Question:\n{question}"""  # 问题模板
-    GRAPH_CONTEXT = """Reasoning Paths:\n{context}\n\n"""  # 图上下文模板
-    SIMPLE_GRAPH_CONTEXT = """Subgraph:\n{context}\n\n"""  # 简单图上下文模板
-    CHOICES = """\nChoices:\n{choices}"""  # 选项模板
-    EACH_LINE = """ Please return each answer in a new line."""  # 每行一个答案
-    GCR_PROMPT = "\nAnswer: "  # GCR答案提示
+    # Prompt components
+    COT = """ Let's think it step by step."""  # Chain of thought prompt
+    EXPLAIN = """ Please explain your answer."""  # Explanation prompt
+    QUESTION = """Question:\n{question}"""  # Question template
+    GRAPH_CONTEXT = """Reasoning Paths:\n{context}\n\n"""  # Graph context template
+    SIMPLE_GRAPH_CONTEXT = """Subgraph:\n{context}\n\n"""  # Simple graph context template
+    CHOICES = """\nChoices:\n{choices}"""  # Choices template
+    EACH_LINE = """ Please return each answer in a new line."""  # One answer per line
+    GCR_PROMPT = "\nAnswer: "  # GCR answer prompt
 
     def __init__(
             self,
@@ -902,7 +902,7 @@ class PromptBuilder(object):
             use_rog_prompt=False,
             use_gcr=False,
             tokenize: Callable = lambda x: len(x),
-            gcd_methods=None,
+            Reretrieval_methods=None,
     ):
         """
         初始化提示词构建器
@@ -921,7 +921,7 @@ class PromptBuilder(object):
             use_rog_prompt: 是否使用ROG提示词
             use_gcr: 是否使用GCR提示词
             tokenize: tokenize函数
-            gcd_methods: GCD方法列表，用于控制各种功能开关
+            Reretrieval_methods: Reretrieval方法列表，用于控制各种功能开关
         """
         self.add_path = add_path
         self.add_rule = add_rule
@@ -936,7 +936,7 @@ class PromptBuilder(object):
         self.each_line = each_line
         self.use_rog_prompt = use_rog_prompt
         self.use_gcr = use_gcr
-        self.gcd_methods = gcd_methods if gcd_methods is not None else []
+        self.Reretrieval_methods = Reretrieval_methods if Reretrieval_methods is not None else []
 
         # 如果使用ROG提示词，更新指令
         if use_rog_prompt:

@@ -178,7 +178,7 @@ class CacheOpenAI(BaseLLM):
             return response_message, metadata
         except Exception as e:
             logger.error(f"Error in single inference: {e}")
-            # 返回错误信息而不是抛出异常，避免程序崩溃
+            # Return error message instead of throwing exception to avoid program crash
             return f"Error: {str(e)}", {"prompt_tokens": 0, "completion_tokens": 0, "finish_reason": "error"}
 
     def batch_infer(self, messages_list: List[List[TextChatMessage]], max_tokens=2048, json_template=None, **kwargs):
@@ -198,26 +198,26 @@ class CacheOpenAI(BaseLLM):
         if len(messages_list) > 1:
             logger.info(f"Calling OpenAI GPT API in batch mode, # of messages {len(messages_list)}")
 
-        # 准备批量请求参数
+        # Prepare batch request parameters
         params = deepcopy(self.llm_config.generate_params)
         if kwargs:
             params.update(kwargs)
         params["max_tokens"] = max_tokens
         
-        # 处理max_completion_tokens参数
+        # Handle max_completion_tokens parameter
         if 'gpt' not in params['model'] or version.parse(openai.__version__) < version.parse("1.45.0"):
             params['max_tokens'] = params.pop('max_completion_tokens', max_tokens)
 
-        # 使用线程池进行并发请求
+        # Use thread pool for concurrent requests
         def single_infer(messages):
-            """单个推理函数"""
+            """Single inference function"""
             try:
                 single_params = deepcopy(params)
                 single_params["messages"] = messages
                 
                 response = self.openai_client.chat.completions.create(**single_params)
                 
-                # 检查响应是否有效
+                # Check if response is valid
                 if response.choices and len(response.choices) > 0:
                     response_message = response.choices[0].message.content
                     if response_message is None:
@@ -234,15 +234,15 @@ class CacheOpenAI(BaseLLM):
                 return response_message, metadata
             except Exception as e:
                 logger.error(f"Error in single inference: {e}")
-                # 返回错误信息而不是抛出异常，避免程序崩溃
+                # Return error message instead of throwing exception to avoid program crash
                 return f"Error: {str(e)}", {"prompt_tokens": 0, "completion_tokens": 0, "finish_reason": "error"}
 
-        # 使用线程池执行并发请求
+        # Use thread pool to execute concurrent requests
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.max_concurrent_requests) as executor:
-            # 提交所有任务
+            # Submit all tasks
             future_to_messages = {executor.submit(single_infer, messages): i for i, messages in enumerate(messages_list)}
             
-            # 直接收集结果（保持原始顺序）
+            # Directly collect results (maintain original order)
             all_responses = [None] * len(messages_list)
             all_metadata = [None] * len(messages_list)
             
@@ -257,7 +257,7 @@ class CacheOpenAI(BaseLLM):
                     all_responses[idx] = f"Error: {str(e)}"
                     all_metadata[idx] = {"prompt_tokens": 0, "completion_tokens": 0, "finish_reason": "error"}
 
-        # 汇总元数据
+        # Aggregate metadata
         total_metadata = {
             "prompt_tokens": sum(meta.get("prompt_tokens", 0) for meta in all_metadata),
             "completion_tokens": sum(meta.get("completion_tokens", 0) for meta in all_metadata),

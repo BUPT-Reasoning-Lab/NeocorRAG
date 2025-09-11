@@ -23,52 +23,52 @@ class Trie(object):
     """
     def __init__(self, sequences: List[List[int]] = []):
         """
-        初始化字典树
+        Initialize trie
         
         Args:
-            sequences: 要存储的token序列列表，每个序列是一个整数列表
+            sequences: List of token sequences to store, each sequence is a list of integers
         """
-        self.trie_dict = {}  # 字典树的核心数据结构
-        self.len = 0         # 存储的序列数量
+        self.trie_dict = {}  # Core data structure of trie
+        self.len = 0         # Number of stored sequences
         if sequences:
-            # 批量添加序列到字典树
+            # Batch add sequences to trie
             for sequence in sequences:
                 Trie._add_to_trie(sequence, self.trie_dict)
                 self.len += 1
 
-        self.append_trie = None    # 附加的前缀树，用于扩展匹配
-        self.bos_token_id = None   # 序列开始标记的token ID
+        self.append_trie = None    # Additional prefix tree for extended matching
+        self.bos_token_id = None   # Token ID for sequence start marker
 
     def append(self, trie, bos_token_id):
         """
-        附加另一个前缀树
+        Append another prefix tree
         
         Args:
-            trie: 要附加的前缀树
-            bos_token_id: 序列开始标记的token ID
+            trie: Prefix tree to append
+            bos_token_id: Token ID for sequence start marker
         """
         self.append_trie = trie
         self.bos_token_id = bos_token_id
 
     def add(self, sequence: List[int]):
         """
-        向字典树中添加一个序列
+        Add a sequence to the trie
         
         Args:
-            sequence: 要添加的token序列
+            sequence: Token sequence to add
         """
         Trie._add_to_trie(sequence, self.trie_dict)
         self.len += 1
 
     def get(self, prefix_sequence: List[int]):
         """
-        根据前缀序列获取所有可能的下一token
+        Get all possible next tokens based on prefix sequence
         
         Args:
-            prefix_sequence: 前缀token序列
+            prefix_sequence: Prefix token sequence
             
         Returns:
-            所有可能的下一token列表
+            List of all possible next tokens
         """
         return Trie._get_from_trie(
             prefix_sequence, self.trie_dict, self.append_trie, self.bos_token_id
@@ -77,13 +77,13 @@ class Trie(object):
     @staticmethod
     def load_from_dict(trie_dict):
         """
-        从字典加载前缀树
+        Load prefix tree from dictionary
         
         Args:
-            trie_dict: 字典树结构
+            trie_dict: Trie structure dictionary
             
         Returns:
-            构建好的Trie对象
+            Constructed Trie object
         """
         trie = Trie()
         trie.trie_dict = trie_dict
@@ -93,11 +93,11 @@ class Trie(object):
     @staticmethod
     def _add_to_trie(sequence: List[int], trie_dict: Dict):
         """
-        递归地向字典树中添加序列
+        Recursively add sequence to trie
         
         Args:
-            sequence: 要添加的token序列
-            trie_dict: 当前层级的字典
+            sequence: Token sequence to add
+            trie_dict: Dictionary at current level
         """
         if sequence:
             if sequence[0] not in trie_dict:
@@ -112,27 +112,27 @@ class Trie(object):
         bos_token_id: int = None,
     ):
         """
-        递归地从字典树中获取匹配的前缀
+        Recursively get matching prefix from trie
         
         Args:
-            prefix_sequence: 前缀token序列
-            trie_dict: 当前层级的字典
-            append_trie: 附加的前缀树
-            bos_token_id: 序列开始标记的token ID
+            prefix_sequence: Prefix token sequence
+            trie_dict: Dictionary at current level
+            append_trie: Additional prefix tree
+            bos_token_id: Token ID for sequence start marker
             
         Returns:
-            所有可能的下一token列表
+            List of all possible next tokens
         """
         if len(prefix_sequence) == 0:
-            # 前缀为空，返回当前层级的所有key
+            # Prefix is empty, return all keys at current level
             output = list(trie_dict.keys())
             if append_trie and bos_token_id in output:
-                # 如果存在附加前缀树，移除BOS token并添加附加前缀树的内容
+                # If additional prefix tree exists, remove BOS token and add content from additional prefix tree
                 output.remove(bos_token_id)
                 output += list(append_trie.trie_dict.keys())
             return output
         elif prefix_sequence[0] in trie_dict:
-            # 继续递归匹配下一层
+            # Continue recursive matching to next level
             return Trie._get_from_trie(
                 prefix_sequence[1:],
                 trie_dict[prefix_sequence[0]],
@@ -140,7 +140,7 @@ class Trie(object):
                 bos_token_id,
             )
         else:
-            # 当前token不在字典中，尝试使用附加前缀树
+            # Current token not in dictionary, try using additional prefix tree
             if append_trie:
                 return append_trie.get(prefix_sequence)
             else:
@@ -148,39 +148,39 @@ class Trie(object):
 
     def __iter__(self):
         """
-        迭代器：遍历字典树中的所有序列
+        Iterator: traverse all sequences in trie
         
         Returns:
-            生成器，产生所有存储的序列
+            Generator that yields all stored sequences
         """
         def _traverse(prefix_sequence, trie_dict):
             if trie_dict:
-                # 递归遍历所有分支
+                # Recursively traverse all branches
                 for next_token in trie_dict:
                     yield from _traverse(
                         prefix_sequence + [next_token], trie_dict[next_token]
                     )
             else:
-                # 到达叶子节点，返回完整序列
+                # Reached leaf node, return complete sequence
                 yield prefix_sequence
 
         return _traverse([], self.trie_dict)
 
     def __len__(self):
-        """返回存储的序列数量"""
+        """Return number of stored sequences"""
         return self.len
 
     def __getitem__(self, value):
-        """支持索引访问，等同于get方法"""
+        """Support index access, equivalent to get method"""
         return self.get(value)
 
 
 class MarisaTrie(object):
     """
-    基于marisa_trie库的高效前缀树实现
+    Efficient prefix tree implementation based on marisa_trie library
     
-    MarisaTrie是一个压缩的前缀树实现，具有更高的内存效率和查询速度。
-    通过将整数token ID转换为字符来实现与marisa_trie库的兼容。
+    MarisaTrie is a compressed prefix tree implementation with higher memory efficiency and query speed.
+    Compatible with marisa_trie library by converting integer token IDs to characters.
     """
     def __init__(
         self,
@@ -189,29 +189,29 @@ class MarisaTrie(object):
         max_token_id=256001,
     ):
         """
-        初始化MarisaTrie
+        Initialize MarisaTrie
         
         Args:
-            sequences: 要存储的token序列列表
-            cache_fist_branch: 是否缓存第一层分支（提高查询效率）
-            max_token_id: 最大token ID，用于字符映射
+            sequences: List of token sequences to store
+            cache_fist_branch: Whether to cache first level branches (improve query efficiency)
+            max_token_id: Maximum token ID for character mapping
         """
-        # 构建整数到字符的映射表
-        # 使用Unicode字符来表示token ID，避免字符冲突
+        # Build integer to character mapping table
+        # Use Unicode characters to represent token IDs, avoid character conflicts
         self.int2char = [chr(i) for i in range(min(max_token_id, 55000))] + (
             [chr(i) for i in range(65000, max_token_id + 10000)]
             if max_token_id >= 55000
             else []
         )
-        # 构建字符到整数的反向映射
+        # Build character to integer reverse mapping
         self.char2int = {self.int2char[i]: i for i in range(max_token_id)}
 
         self.cache_fist_branch = cache_fist_branch
         if self.cache_fist_branch:
-            # 缓存第一层分支，提高空前缀查询效率
+            # Cache first level branches, improve empty prefix query efficiency
             self.zero_iter = list({sequence[0] for sequence in sequences})
 
-        # 将token序列转换为字符串序列，构建marisa_trie
+        # Convert token sequences to string sequences, build marisa_trie
         self.trie = marisa_trie.Trie(
             "".join([self.int2char[i] for i in sequence]) for sequence in sequences
         )
@@ -227,14 +227,14 @@ class MarisaTrie(object):
             所有可能的下一token列表
         """
         if self.cache_fist_branch and len(prefix_sequence) == 0:
-            # 使用缓存的第一层分支
+            # Use cached first level branches
             return self.zero_iter
         else:
-            # 将前缀序列转换为字符串
+            # Convert prefix sequence to string
             key = "".join([self.int2char[i] for i in prefix_sequence])
-            # 查询所有以key为前缀的字符串
+            # Query all strings with key as prefix
             matching_keys = self.trie.keys(key)
-            # 提取下一token（字符串中key之后的一个字符）
+            # Extract next token (character after key in string)
             next_tokens = set()
             for e in matching_keys:
                 if len(e) > len(key):
@@ -249,7 +249,7 @@ class MarisaTrie(object):
             生成器，产生所有存储的token序列
         """
         for sequence in self.trie.iterkeys():
-            # 将字符串序列转换回整数序列
+            # Convert string sequence back to integer sequence
             yield [self.char2int[e] for e in sequence]
 
     def __len__(self):
@@ -305,15 +305,15 @@ class DummyTrieEntity(object):
             return_values: 可用的实体token列表
             codes: 特殊token的编码字典
         """
-        # 从可用token中移除特殊token
+        # Remove special tokens from available tokens
         self._return_values = list(
             set(return_values).difference(
                 set(
                     codes[e]
                     for e in (
-                        "start_mention_token",    # 提及开始标记
-                        "end_mention_token",      # 提及结束标记
-                        "start_entity_token",     # 实体开始标记
+                                    "start_mention_token",    # Mention start marker
+            "end_mention_token",      # Mention end marker
+            "start_entity_token",     # Entity start marker
                     )
                 )
             )
@@ -332,17 +332,17 @@ class DummyTrieEntity(object):
             允许的token列表
         """
         if len(indices) == 0 and depth == 0:
-            # 深度0且无索引：返回提及结束标记
+            # Depth 0 and no index: return mention end marker
             return self._codes["end_mention_token"]
         elif len(indices) == 0 and depth == 1:
-            # 深度1且无索引：返回实体开始标记
+            # Depth 1 and no index: return entity start marker
             return self._codes["start_entity_token"]
         elif len(indices) == 0:
-            # 其他深度且无索引：返回可用实体token
+            # Other depths and no index: return available entity tokens
             return self._return_values
         elif len(indices) == 1 and indices[0] == self._codes["end_entity_token"]:
-            # 遇到实体结束标记：返回序列结束标记
+            # Encounter entity end marker: return sequence end marker
             return self._codes["EOS"]
         else:
-            # 递归处理剩余索引
+            # Recursively process remaining indices
             return self.get(indices[1:], depth=depth + 1)

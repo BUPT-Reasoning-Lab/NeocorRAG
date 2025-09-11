@@ -250,7 +250,7 @@ class EmbeddingStore:
         if not hash_ids:
             return []
 
-        # 过滤出存在的hash_ids
+        # Filter out existing hash_ids
         valid_hash_ids = [h for h in hash_ids if h in self.hash_id_to_idx]
         if not valid_hash_ids:
             return []
@@ -263,7 +263,7 @@ class EmbeddingStore:
             embeddings = np.array(self.embeddings, dtype=dtype)[indices]
             return embeddings
         except Exception as e:
-            # 统计self.embeddings中张量尺寸情况
+            # Count tensor dimensions in self.embeddings
             logger.error(f"获取嵌入时发生错误: {e}")
             shape_stats = {}
             for i, embedding in enumerate(self.embeddings):

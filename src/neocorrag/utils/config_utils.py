@@ -16,7 +16,7 @@ class BaseConfig:
     """One and only configuration."""
     # LLM specific attributes 
     llm_name: str = field(
-        default="gpt-4o-mini",
+        default="llama-3.2-3b-instruct",
         metadata={"help": "Class name indicating which LLM model to use."}
     )
     llm_base_url: str = field(
@@ -29,7 +29,7 @@ class BaseConfig:
     )
     # Graph building LLM specific attributes
     graph_llm_name: str = field(
-        default="gpt-4o-mini",
+        default="llama-3.3-70b-instruct",
         metadata={"help": "Class name indicating which LLM model to use for graph building (OpenIE)."}
     )
     graph_llm_base_url: str = field(
@@ -187,7 +187,7 @@ class BaseConfig:
         metadata={"help": "List of GCD method variants to enable (e.g., add-relation)"}
     )
     
-    # Dynamic search specific attributes (仅在启用dynamic_search方法时生效)
+    # Dynamic search specific attributes (only effective when dynamic_search method is enabled)
     dynamic_search_enable_top_control: bool = field(
         default=False,
         metadata={"help": "Whether to enable top control for dynamic search results"}
@@ -226,7 +226,7 @@ class BaseConfig:
     # Filter model type specific attributes
     filter_model_type: Literal["llm", "graph_llm"] = field(
         default="llm",
-        metadata={"help": "选择DSPyPathFilter使用的模型类型：llm(普通LLM模型) 或 graph_llm(图构建LLM模型)"}
+        metadata={"help": "Choose model type for DSPyPathFilter: llm (regular LLM model) or graph_llm (graph building LLM model)"}
     )
     
     # Path reflection specific attributes
@@ -328,11 +328,11 @@ class BaseConfig:
             else: 
                 self.save_dir = os.path.abspath(os.path.join('outputs', self.dataset)) # customize your dataset's output dir here, use absolute path
         else:
-            # 如果用户提供了save_dir，也确保它是绝对路径
+            # If user provided save_dir, ensure it's an absolute path
             if not os.path.isabs(self.save_dir):
                 self.save_dir = os.path.abspath(self.save_dir)
         
-        # 设置 base_save_dir 为原始的 save_dir，用于不受 output_method_name 影响的文件
+        # Set base_save_dir to original save_dir for files not affected by output_method_name
         if self.base_save_dir is None:
             self.base_save_dir = self.save_dir
         

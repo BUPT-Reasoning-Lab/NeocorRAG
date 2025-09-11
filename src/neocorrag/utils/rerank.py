@@ -34,26 +34,26 @@ class DSPyPathFilter:
         self.one_output_template = """[[ ## fact_after_filter ## ]]\n{fact_after_filter}\n\n[[ ## completed ## ]]"""
         self.message_template = self.make_template(dspy_file_path)
         
-        # 根据配置选择模型类型
+        # Choose model type based on configuration
         filter_model_type = getattr(neocorrag.global_config, 'filter_model_type', '../llm')
         if filter_model_type == 'graph_llm':
             self.llm_infer_fn = neocorrag.graph_llm_model.infer
             self.model_name = neocorrag.global_config.graph_llm_name
-            print(f"DSPyPathFilter 使用图构建LLM模型: {self.model_name}")
+            print(f"DSPyPathFilter using graph building LLM model: {self.model_name}")
         else:
             self.llm_infer_fn = neocorrag.llm_model.infer
             self.model_name = neocorrag.global_config.llm_name
-            print(f"DSPyPathFilter 使用普通LLM模型: {self.model_name}")
+            print(f"DSPyPathFilter using regular LLM model: {self.model_name}")
         
         self.default_gen_kwargs = {}
 
     def make_template(self, dspy_file_path):
         """
-        创建消息模板
+        Create message template
         
-        功能：
-            - 加载DSPy配置文件或使用默认提示
-            - 构建包含系统提示和示例的完整模板
+        Functions:
+            - Load DSPy configuration file or use default prompt
+            - Build complete template including system prompt and examples
         """
         if dspy_file_path is not None:
             dspy_saved = json.load(open(dspy_file_path, 'r'))
@@ -72,12 +72,12 @@ class DSPyPathFilter:
 
     def parse_filter(self, response):
         """
-        解析LLM的响应
+        Parse LLM response
         
-        功能：
-            - 使用正则表达式分割响应内容
-            - 提取并验证过滤后的事实
-            - 处理可能的解析错误
+        Functions:
+            - Use regex to split response content
+            - Extract and validate filtered facts
+            - Handle possible parsing errors
         """
         sections = [(None, [])]
         field_header_pattern = re.compile('\\[\\[ ## (\\w+) ## \\]\\]')
@@ -111,12 +111,12 @@ class DSPyPathFilter:
 
     def llm_call(self, question, fact_before_filter):
         """
-        调用LLM进行事实过滤
+        Call LLM for fact filtering
         
-        功能：
-            - 构建完整的提示消息
-            - 调用LLM进行推理
-            - 处理响应结果
+        Functions:
+            - Build complete prompt message
+            - Call LLM for inference
+            - Process response results
         """
         # make prompt
         messages = deepcopy(self.message_template)
@@ -142,12 +142,12 @@ class DSPyPathFilter:
         """
         执行基于问题的三元组路径重排序
         """
-        # 将PATH格式转换为三元组格式
+                    # Convert PATH format to triple format
         def parse_path_to_triples(path):
             path = path.replace("<PATH>", "").replace("</PATH>", "")
             path = path.replace(" -> ", " - ")
             parts = [p.strip() for p in path.split(" - ")]
-            # print("DEBUG: 分割后的所有部分:", parts)
+            # print("DEBUG: All parts after splitting:", parts)
             
             triples = []
             for i in range(0, len(parts)-2, 2):
@@ -155,50 +155,50 @@ class DSPyPathFilter:
                     subject = parts[i]      
                     relation = parts[i+1]   
                     object_ = parts[i+2]    
-                    # print(f"DEBUG: 创建三元组: [{subject}] [{relation}] [{object_}]")
+                    # print(f"DEBUG: Creating triple: [{subject}] [{relation}] [{object_}]")
                     triples.append([subject, relation, object_])
             return triples
 
-        # 处理所有路径
+        # Process all paths
         all_triples = []
         for path in candidate_items:
             triples = parse_path_to_triples(path)
             all_triples.extend(triples)
 
-        # 将候选三元组转换为LLM可处理的标准格式
+        # Convert candidate triples to standard format for LLM processing
         fact_before_filter = {"fact": all_triples}
         
-        # print("DEBUG: 转换后的输入格式:", json.dumps(fact_before_filter, indent=2))
+        # print("DEBUG: Converted input format:", json.dumps(fact_before_filter, indent=2))
         
         try:
-            # 调用LLM进行三元组过滤
+            # Call LLM for triple filtering
             response = self.llm_call(query, json.dumps(fact_before_filter))
-            # 解析LLM返回的过滤后的三元组
+            # Parse filtered triples returned by LLM
             filtered_triples = self.parse_filter(response)
-            # print("\nDEBUG: 过滤后的三元组:", filtered_triples)
+            # print("\nDEBUG: Filtered triples:", filtered_triples)
 
-            # 将过滤后的三元组匹配回原始路径
+            # Match filtered triples back to original paths
             result_indices = []
-            # print("\nDEBUG: 开始匹配回原始路径")
+            # print("\nDEBUG: Starting to match back to original paths")
             for path_idx, path in enumerate(candidate_items):
                 path_triples = parse_path_to_triples(path)
-                # 如果路径中的任何三元组在过滤后的结果中，保留该路径
+                # If any triple in the path is in the filtered results, keep this path
                 if any(triple in filtered_triples for triple in path_triples):
                     result_indices.append(path_idx)
-                    print(f"DEBUG: 路径 {path_idx} 匹配成功")
+                    print(f"DEBUG: Path {path_idx} matched successfully")
 
         except Exception as e:
-            print('DEBUG: 处理异常:', str(e))
+            print('DEBUG: Processing exception:', str(e))
             result_indices = []
             
-        # 返回重排序后的结果
+        # Return reranked results
         sorted_candidate_indices = [candidate_indices[i] for i in result_indices]
         sorted_candidate_items = [candidate_items[i] for i in result_indices]
 
         if filter_way == "filter":
             return sorted_candidate_indices[:len_after_rerank], sorted_candidate_items[:len_after_rerank], {'confidence': None}
         else:
-            # 在返回结果前添加标签分析
+            # Add tag analysis before returning results
             sorted_paths = [candidate_items[i] for i in result_indices]
             tagged_results = self.analyze_and_tag_paths(query, sorted_paths[:len_after_rerank])
 
@@ -229,9 +229,9 @@ class DSPyPathFilter:
             **self.default_gen_kwargs
         )
         
-        # 处理返回的元组，获取实际的响应文本
+        # Process returned tuple to get actual response text
         if isinstance(response, tuple):
-            response = response[0]  # 假设第一个元素是实际的响应文本
+            response = response[0]  # Assume first element is actual response text
         
         # Parse response to extract tags and explanations
         tagged_paths = []

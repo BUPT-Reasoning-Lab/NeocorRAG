@@ -11,6 +11,16 @@ class BaseLanguageModel(object):
     def add_args(parser):
         return
 
+    @staticmethod
+    def get_default_config():
+        """
+        Get default configuration dictionary instead of using argparse
+        
+        Returns:
+            dict: Default configuration dictionary
+        """
+        return {}
+
     def __init__(self, args):
         self.args = args
 

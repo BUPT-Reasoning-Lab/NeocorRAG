@@ -130,7 +130,7 @@ def reformat_openie_results(corpus_openie_results) -> (Dict[str, NerRawOutput], 
     返回:
         包含NER结果和三元组结果的元组
     """
-    # 构建NER输出字典
+            # Build NER output dictionary
     ner_output_dict = {
         chunk_item['idx']: NerRawOutput(
             chunk_id=chunk_item['idx'],
@@ -140,7 +140,7 @@ def reformat_openie_results(corpus_openie_results) -> (Dict[str, NerRawOutput], 
         )
         for chunk_item in corpus_openie_results
     }
-    # 构建三元组输出字典
+            # Build triple output dictionary
     triple_output_dict = {
         chunk_item['idx']: TripleRawOutput(
             chunk_id=chunk_item['idx'],
@@ -167,16 +167,16 @@ def extract_entity_nodes(chunk_triples: List[List[Triple]]) -> (List[str], List[
     返回:
         包含所有唯一实体和每个文本块实体列表的元组
     """
-    chunk_triple_entities = []  # 存储每个文本块中的唯一实体
+    chunk_triple_entities = []  # Store unique entities in each text chunk
     for triples in chunk_triples:
         triple_entities = set()
         for t in triples:
             if len(t) == 3:
-                triple_entities.update([t[0], t[2]])  # 提取主语和宾语作为实体，集合添加元素的方式，实际也是作为实体添加而非列表
+                triple_entities.update([t[0], t[2]])  # Extract subject and object as entities, using set addition method, actually adding as entities rather than lists
             else:
                 logger.warning(f"在构建图时发现无效的三元组: {t}")
         chunk_triple_entities.append(list(triple_entities))
-    # 获取所有唯一实体
+    # Get all unique entities
     graph_nodes = list(np.unique([ent for ents in chunk_triple_entities for ent in ents]))
     return graph_nodes, chunk_triple_entities
 
@@ -194,10 +194,10 @@ def flatten_facts(chunk_triples: List[Triple]) -> List[Triple]:
     返回:
         去重后的三元组列表
     """
-    graph_triples = []  # 存储所有唯一的关系三元组
+    graph_triples = []  # Store all unique relation triples
     for triples in chunk_triples:
         graph_triples.extend([tuple(t) for t in triples])
-    graph_triples = list(set(graph_triples))  # 去重
+    graph_triples = list(set(graph_triples))  # Remove duplicates
     return graph_triples
 
 def min_max_normalize(x):
