@@ -2550,6 +2550,60 @@ class NeocorRAG:
 
         return sorted_doc_ids, sorted_doc_scores
 
+    def generate_chain_only(self,
+                            test_LLM_name="None",
+                            generation_mode: str = 'greedy',
+                            k: int = 1,
+                            generate_method: str = 'gcd',
+
+    ):
+        # 准备进行约束编码的模型
+        # 命令行参数解析
+        argparser = argparse.ArgumentParser()
+        argparser.add_argument("--prompt_mode", type=str, default="zero-shot",
+                               choices=["zero-shot", "mcq-zero-shot", "few-shot"], help="提示词模式")
+        argparser.add_argument('--index_path_length', type=int, default=10, help='图索引路径最大长度')
+        argparser.add_argument("--undirected", type=lambda x: (str(x).lower() == 'true'), default=True,
+                               help="是否使用无向图")
+        argparser.add_argument("--add_rule", action="store_true", default=False, help="是否添加规则推理")
+        argparser.add_argument('--predict_path', type=str, default='outputs/GenPaths', help='预测结果保存路径')
+        argparser.add_argument('--model_name', type=str, help="模型名称（用于保存结果）",
+                               default=os.path.basename(test_LLM_name))
+        argparser.add_argument("--n", type=int, default=1, help="并行处理进程数")
+        argparser.add_argument("--debug", action="store_true", help="打印调试信息")
+        argparser.add_argument('--model_path', type=str, help="模型名称（用于保存结果）",
+                               default=test_LLM_name)
+        argparser.add_argument(
+            "--generation_mode",
+            type=str,
+            default=generation_mode,
+            choices=["greedy", "beam", "sampling", "group-beam", "beam-early-stopping", "group-beam-early-stopping"],
+        )
+        argparser.add_argument(
+            "--k", type=int, default=k, help="number of paths to generate"
+        )
+
+        LLM = get_registed_model(test_LLM_name, generate_method)
+
+
+        #解析所有参数
+        args, unknown_args = argparser.parse_known_args()
+
+        self.gcd_llm_model = LLM(args)
+
+        print("Prepare pipline for inference...")
+        self.gcd_llm_model.prepare_for_inference()  # 这里加载模型
+        # 步骤4: 初始化输入构建器
+        input_builder = PathGenerationWithAnswerPromptBuilder(
+            self.gcd_llm_model.tokenizer,
+            args.prompt_mode,
+            index_path_length=args.index_path_length,
+            undirected=args.undirected,
+            add_rule=args.add_rule,
+            gcd_methods=self.global_config.gcd_methods,
+            use_path_tags=self.global_config.use_path_tags
+        )
+
     def rag_qa_Reretrieval(self,
                            queries: List[str],
                            gold_docs: List[List[str]] = None,
@@ -3196,7 +3250,8 @@ class NeocorRAG:
 
         return queries, all_response_message, all_metadata, all_qa_messages
 
-    def batch_get_passage_triples(self, passages: List[str]) -> Dict[str, List[Tuple]]:
+    def batch_get_passage_triples(self, passages: List[str], n_iterations: int = 2, re_extract_existing: bool = False,
+                                  type: str = "ner", name: str = 'triple_extraction_passage') -> Dict[str, List[Tuple]]:
         """
         批量获取多个passages对应的三元组
 
@@ -3204,10 +3259,15 @@ class NeocorRAG:
         1. 先检查OpenIE文件是否存在，不存在则创建
         2. 在文件中查找所有passage_hash对应的三元组
         3. 对于找不到的passages，批量进行OpenIE抽取
-        4. 将新抽取的结果添加到文件中
+        4. 重复调用n_iterations次，将结果去重合并
+        5. 将新抽取的结果添加到文件中
 
         Args:
             passages: 段落文本列表
+            n_iterations: 重复调用次数，默认为2
+            re_extract_existing: 是否对已有三元组也进行重新抽取，默认为False
+            type: OpenIE抽取类型，默认为"ner"
+            name: 三元组抽取模板名称，默认为'triple_extraction_passage'
 
         Returns:
             Dict[str, List[Tuple]]: passage_hash到三元组列表的映射
@@ -3243,6 +3303,7 @@ class NeocorRAG:
 
             # 步骤3: 查找匹配的passages并收集需要处理的passages
             passages_to_process = {}
+            passages_with_existing_results = {}
 
             for passage, passage_hash in passage_to_hash.items():
                 if passage_hash in existing_results:
@@ -3250,24 +3311,77 @@ class NeocorRAG:
                     openie_info = existing_results[passage_hash]
                     triples = openie_info.get('extracted_triples', [])
 
-                    # 转换为元组格式
-                    formatted_triples = []
-                    for triple in triples:
-                        if len(triple) >= 3:
-                            formatted_triples.append((triple[0], triple[1], triple[2]))
+                    if triples and not re_extract_existing:  # 只有当三元组列表不为空且不重新抽取时才使用缓存
+                        # 转换为元组格式
+                        formatted_triples = []
+                        for triple in triples:
+                            if len(triple) >= 3:
+                                formatted_triples.append((triple[0], triple[1], triple[2]))
 
-                    all_passage_triples[passage_hash] = formatted_triples
-                    logger.debug(f"Found {len(formatted_triples)} existing triples for passage: {passage}...")
+                        all_passage_triples[passage_hash] = formatted_triples
+                        logger.debug(f"Found {len(formatted_triples)} existing triples for passage: {passage}...")
+                    else:
+                        # 如果三元组列表为空或需要重新抽取，也需要重新处理
+                        if re_extract_existing and triples:
+                            # 保存现有结果作为基础
+                            passages_with_existing_results[passage_hash] = {
+                                "content": passage,
+                                "existing_triples": triples
+                            }
+                            logger.debug(f"Will re-extract triples for passage with existing results: {passage}...")
+                        else:
+                            logger.debug(f"Found empty triples for passage: {passage}, will reprocess...")
+                        passages_to_process[passage_hash] = {"content": passage}
                 else:
                     # 需要处理的passage
                     passages_to_process[passage_hash] = {"content": passage}
 
-            # 步骤4: 批量处理需要抽取的passages
+            # 步骤4: 批量处理需要抽取的passages（支持多次迭代和去重合并）
             if passages_to_process:
-                logger.info(f"Batch processing {len(passages_to_process)} passages for OpenIE extraction...")
+                logger.info(
+                    f"Batch processing {len(passages_to_process)} passages for OpenIE extraction with {n_iterations} iterations...")
 
-                # 调用OpenIE进行批量抽取
-                ner_results_dict, triple_results_dict = self.openie.batch_openie(passages_to_process)
+                # 初始化累积结果字典
+                all_ner_results_dict = {}
+                all_triple_results_dict = {}
+
+                # 进行n_iterations次抽取
+                for iteration in range(n_iterations):
+                    logger.info(f"Starting iteration {iteration + 1}/{n_iterations} for passage triple extraction...")
+
+                    # 调用OpenIE进行批量抽取
+                    iteration_ner_results, iteration_triple_results = self.openie.batch_openie(passages_to_process,
+                                                                                               type=type, name=name)
+
+                    # 合并结果到累积字典中
+                    for passage_hash in passages_to_process.keys():
+                        if passage_hash in iteration_triple_results:
+                            if passage_hash not in all_triple_results_dict:
+                                # 第一次迭代，直接添加
+                                all_ner_results_dict[passage_hash] = iteration_ner_results[passage_hash]
+                                all_triple_results_dict[passage_hash] = iteration_triple_results[passage_hash]
+                            else:
+                                # 后续迭代，合并三元组（去重）
+                                existing_triples = all_triple_results_dict[passage_hash].triples
+                                new_triples = iteration_triple_results[passage_hash].triples
+
+                                merged_triples = []
+                                seen_triples = set()
+                                for triple in existing_triples + new_triples:
+                                    triple_tuple = tuple(triple) if isinstance(triple, list) else triple
+                                    if triple_tuple not in seen_triples:
+                                        merged_triples.append(triple)
+                                        seen_triples.add(triple_tuple)
+
+                                # 更新三元组结果
+                                all_triple_results_dict[passage_hash].triples = merged_triples
+
+                                logger.debug(
+                                    f"Iteration {iteration + 1}: Merged {len(existing_triples)} + {len(new_triples)} = {len(merged_triples)} triples for passage {passage_hash}")
+
+                # 使用合并后的结果
+                ner_results_dict = all_ner_results_dict
+                triple_results_dict = all_triple_results_dict
 
                 # 处理抽取结果
                 new_openie_infos = []
@@ -3276,6 +3390,23 @@ class NeocorRAG:
 
                     if passage_hash in triple_results_dict:
                         triples = triple_results_dict[passage_hash].triples
+
+                        # 如果该passage有现有结果且需要重新抽取，则合并现有结果
+                        if passage_hash in passages_with_existing_results:
+                            existing_triples = passages_with_existing_results[passage_hash]["existing_triples"]
+
+                            # 合并现有三元组和新抽取的三元组
+                            merged_triples = []
+                            seen_triples = set()
+                            for triple in existing_triples + triples:
+                                triple_tuple = tuple(triple) if isinstance(triple, list) else triple
+                                if triple_tuple not in seen_triples:
+                                    merged_triples.append(triple)
+                                    seen_triples.add(triple_tuple)
+
+                            triples = merged_triples
+                            logger.info(
+                                f"Merged existing and new triples: {len(existing_triples)} + {len(triple_results_dict[passage_hash].triples)} = {len(triples)} for passage: {passage}...")
 
                         # 转换为元组格式
                         formatted_triples = []
@@ -3322,20 +3453,26 @@ class NeocorRAG:
             # 返回空结果，确保程序可以继续运行
             return {passage_hash: [] for passage_hash in passage_hashes}
 
-    def batch_get_query_entities(self, queries: List[str]) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
+    def batch_get_query_entities(self, queries: List[str], n_iterations: int = 2, re_extract_existing: bool = False,
+                                 ner_type="ner_query_relation",
+                                 triple_extraction_name="triple_extraction_query") -> Tuple[
+        Dict[str, List[str]], Dict[str, List[str]]]:
         """
         批量获取多个queries的命名实体
 
         逻辑：
         1. 先检查是否已经有缓存的实体结果
         2. 对于没有缓存的queries，批量进行OpenIE抽取
-        3. 缓存结果以避免重复抽取
+        3. 重复调用n_iterations次，将结果去重合并
+        4. 缓存结果以避免重复抽取
 
         Args:
             queries: 查询文本列表
+            n_iterations: 重复调用次数，默认为2
+            re_extract_existing: 是否对已有实体也进行重新抽取，默认为False
 
         Returns:
-            Tuple[Dict[str, List[str]], Dict[str, List[str]]]: 
+            Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
                 - 第一个dict: query到原始命名实体列表的映射（不包含relation）
                 - 第二个dict: query到命名实体列表的映射（包含relation，如果启用add-relation）
         """
@@ -3370,22 +3507,23 @@ class NeocorRAG:
 
             # 步骤2: 查找匹配的queries并收集需要处理的queries
             queries_to_process = {}
+            queries_with_existing_results = {}
 
             for query, query_hash in query_to_hash.items():
                 if query_hash in existing_results:
                     # 找到现有结果
                     openie_info = existing_results[query_hash]
                     original_entities = openie_info.get('extracted_entities', [])
-                    
-                    if original_entities:  # 只有当实体列表不为空时才认为是有效的缓存
+
+                    if original_entities and not re_extract_existing:  # 只有当实体列表不为空且不重新抽取时才使用缓存
                         # 保存原始entities
                         all_query_entities_original[query] = original_entities.copy()
-                        
+
                         # 创建包含relation的entities副本
                         entities_with_relation = original_entities.copy()
-                        
+
                         # 从三元组中追加头尾实体和关系（仅在启用add-relation方法时）
-                        if "add-relation" in self.global_config.Reretrieval_methods:
+                        if "add-relation" in self.global_config.gcd_methods:
                             query_triples = openie_info.get('extracted_triples', [])
                             for triple in query_triples:
                                 if len(triple) >= 3:
@@ -3396,29 +3534,87 @@ class NeocorRAG:
                                         entities_with_relation.append(triple[1])
                                     if triple[2] not in entities_with_relation:
                                         entities_with_relation.append(triple[2])
-                        
+
                         all_query_entities_with_relation[query] = entities_with_relation
-                        logger.debug(f"Found {len(original_entities)} original entities and {len(entities_with_relation)} entities with relation for query: {query}...")
+                        logger.debug(
+                            f"Found {len(original_entities)} original entities and {len(entities_with_relation)} entities with relation for query: {query}...")
                     else:
-                        # 如果实体列表为空，也需要重新处理
-                        logger.debug(f"Found empty entities for query: {query}, will reprocess...")
+                        # 如果实体列表为空或需要重新抽取，也需要重新处理
+                        if re_extract_existing and original_entities:
+                            # 保存现有结果作为基础
+                            queries_with_existing_results[query_hash] = {
+                                "content": query,
+                                "existing_entities": original_entities,
+                                "existing_triples": openie_info.get('extracted_triples', [])
+                            }
+                            logger.debug(f"Will re-extract entities for query with existing results: {query}...")
+                        else:
+                            logger.debug(f"Found empty entities for query: {query}, will reprocess...")
                         queries_to_process[query_hash] = {"content": query}
                 else:
                     # 需要处理的query
                     queries_to_process[query_hash] = {"content": query}
 
-            # 步骤3: 批量处理需要抽取的queries
+            # 步骤3: 批量处理需要抽取的queries（支持多次迭代和去重合并）
             if queries_to_process:
-                logger.info(f"Batch processing {len(queries_to_process)} queries for entity extraction...")
-                
-                # 记录Reretrieval方法配置
-                if "add-relation" in self.global_config.Reretrieval_methods:
-                    logger.info("Reretrieval method 'add-relation' is enabled: will append entities and relations from triples")
-                else:
-                    logger.info("Reretrieval method 'add-relation' is disabled: will only use extracted named entities")
+                logger.info(
+                    f"Batch processing {len(queries_to_process)} queries for entity extraction with {n_iterations} iterations...")
 
-                # 调用OpenIE进行批量实体抽取
-                ner_results_dict, triple_results_dict = self.openie.batch_openie(queries_to_process, type="query_relation")
+                # 记录GCD方法配置
+                if "add-relation" in self.global_config.gcd_methods:
+                    logger.info("GCD method 'add-relation' is enabled: will append entities and relations from triples")
+                else:
+                    logger.info("GCD method 'add-relation' is disabled: will only use extracted named entities")
+
+                # 初始化累积结果字典
+                all_ner_results_dict = {}
+                all_triple_results_dict = {}
+
+                # 进行n_iterations次抽取
+                for iteration in range(n_iterations):
+                    logger.info(f"Starting iteration {iteration + 1}/{n_iterations} for entity extraction...")
+
+                    # 调用OpenIE进行批量实体抽取
+                    if len(queries_to_process) < 10:
+                        iteration_ner_results = {}
+                        iteration_triple_results = {}
+                        for chunk_key, chunk in queries_to_process.items():
+                            NER = self.openie.openie(chunk_key=chunk_key, passage=chunk["content"], type=ner_type,
+                                                     name=triple_extraction_name)
+                            iteration_ner_results[chunk_key] = NER["ner"]
+                            iteration_triple_results[chunk_key] = NER["triplets"]
+                    else:
+                        iteration_ner_results, iteration_triple_results = self.openie.batch_openie(queries_to_process,
+                                                                                                   type=ner_type,
+                                                                                                   name=triple_extraction_name)
+
+                    # 合并结果到累积字典中
+                    for query_hash in queries_to_process.keys():
+                        if query_hash in iteration_ner_results:
+                            if query_hash not in all_ner_results_dict:
+                                all_ner_results_dict[query_hash] = iteration_ner_results[query_hash]
+                                all_triple_results_dict[query_hash] = iteration_triple_results[query_hash]
+                            else:
+                                # 合并实体和三元组（去重）
+                                existing_entities = all_ner_results_dict[query_hash].unique_entities
+                                new_entities = iteration_ner_results[query_hash].unique_entities
+                                existing_triples = all_triple_results_dict[query_hash].triples
+                                new_triples = iteration_triple_results[query_hash].triples
+
+                                merged_entities, merged_triples = self._merge_entities_and_triples(
+                                    existing_entities, new_entities, existing_triples, new_triples
+                                )
+
+                                # 更新结果
+                                all_ner_results_dict[query_hash].unique_entities = merged_entities
+                                all_triple_results_dict[query_hash].triples = merged_triples
+
+                                logger.debug(
+                                    f"Iteration {iteration + 1}: Merged {len(existing_entities)} + {len(new_entities)} = {len(merged_entities)} entities for query {query_hash}")
+
+                # 使用合并后的结果
+                ner_results_dict = all_ner_results_dict
+                triple_results_dict = all_triple_results_dict
 
                 # 处理抽取结果
                 new_openie_infos = []
@@ -3427,15 +3623,34 @@ class NeocorRAG:
 
                     if query_hash in ner_results_dict:
                         original_entities = ner_results_dict[query_hash].unique_entities
-                        
+
+                        # 如果该query有现有结果且需要重新抽取，则合并现有结果
+                        if query_hash in queries_with_existing_results:
+                            existing_entities = queries_with_existing_results[query_hash]["existing_entities"]
+                            existing_triples = queries_with_existing_results[query_hash]["existing_triples"]
+
+                            # 合并现有实体和新抽取的实体
+                            new_entities = ner_results_dict[query_hash].unique_entities
+                            merged_entities, merged_triples = self._merge_entities_and_triples(
+                                existing_entities, new_entities, existing_triples,
+                                triple_results_dict[query_hash].triples if query_hash in triple_results_dict else []
+                            )
+
+                            original_entities = merged_entities
+                            if query_hash in triple_results_dict:
+                                triple_results_dict[query_hash].triples = merged_triples
+
+                            logger.info(
+                                f"Merged existing and new entities: {len(existing_entities)} + {len(new_entities)} = {len(original_entities)} for query: {query}...")
+
                         # 保存原始entities
                         all_query_entities_original[query] = original_entities.copy()
-                        
+
                         # 创建包含relation的entities副本
                         entities_with_relation = original_entities.copy()
-                        
+
                         # 从三元组中追加头尾实体和关系（仅在启用add-relation方法时）
-                        if "add-relation" in self.global_config.Reretrieval_methods and query_hash in triple_results_dict:
+                        if "add-relation" in self.global_config.gcd_methods and query_hash in triple_results_dict:
                             query_triples = triple_results_dict[query_hash].triples
                             for triple in query_triples:
                                 if len(triple) >= 3:
@@ -3446,7 +3661,7 @@ class NeocorRAG:
                                         entities_with_relation.append(triple[1])
                                     if triple[2] not in entities_with_relation:
                                         entities_with_relation.append(triple[2])
-                        
+
                         all_query_entities_with_relation[query] = entities_with_relation
 
                         # 准备新的OpenIE信息
@@ -3459,7 +3674,8 @@ class NeocorRAG:
                         }
                         new_openie_infos.append(new_openie_info)
 
-                        logger.info(f"Extracted {len(original_entities)} original entities and {len(entities_with_relation)} entities with relation for query: {query}...")
+                        logger.info(
+                            f"Extracted {len(original_entities)} original entities and {len(entities_with_relation)} entities with relation for query: {query}...")
                     else:
                         logger.warning(f"Failed to extract entities for query: {query}...")
                         all_query_entities_original[query] = []
@@ -3486,6 +3702,34 @@ class NeocorRAG:
             logger.warning(f"Error in batch getting entities for queries: {e}")
             # 返回空结果，确保程序可以继续运行
             return ({query: [] for query in queries}, {query: [] for query in queries})
+
+    def _merge_entities_and_triples(self, existing_entities: List[str], new_entities: List[str],
+                                    existing_triples: List, new_triples: List) -> Tuple[List[str], List]:
+        """
+        合并实体和三元组，去除重复项
+
+        Args:
+            existing_entities: 现有实体列表
+            new_entities: 新实体列表
+            existing_triples: 现有三元组列表
+            new_triples: 新三元组列表
+
+        Returns:
+            Tuple[List[str], List]: 合并后的实体列表和三元组列表
+        """
+        # 合并实体（去重并保持顺序）
+        merged_entities = list(dict.fromkeys(existing_entities + new_entities))
+
+        # 合并三元组（去重）
+        merged_triples = []
+        seen_triples = set()
+        for triple in existing_triples + new_triples:
+            triple_tuple = tuple(triple) if isinstance(triple, list) else triple
+            if triple_tuple not in seen_triples:
+                merged_triples.append(triple)
+                seen_triples.add(triple_tuple)
+
+        return merged_entities, merged_triples
 
     def _update_openie_statistics(self, openie_results: Dict, new_infos: List[Dict]) -> None:
         """

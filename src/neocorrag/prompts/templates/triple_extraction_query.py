@@ -14,7 +14,7 @@ Pay attention to the following requirements:
 
 ner_conditioned_re_frame = """Analyze the comparison question and extract triples relevant to solving it:
 Question:
-{Question}
+{passage}
 """
 
 
