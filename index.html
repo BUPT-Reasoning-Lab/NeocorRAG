@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="description" content="NeocorRAG: Less Irrelevant Information, More Explicit Evidence, and More Effective Recall via Evidence Chains">
+  <meta property="og:title" content="NeocorRAG: Less Irrelevant Information, More Explicit Evidence, and More Effective Recall via Evidence Chains"/>
+  <meta property="og:description" content="A novel RAG framework that achieves holistic retrieval quality optimization by systematically mining and utilizing Evidence Chains."/>
+  <meta property="og:url" content="https://github.com/coverdpsy/NeocorRAG"/>
+  <!-- Path to banner image, optimal dimensions are 1200X630 -->
+  <meta property="og:image" content="static/images/f1.png" />
+  <meta property="og:image:width" content="1200"/>
+  <meta property="og:image:height" content="630"/>
+
+  <meta name="twitter:title" content="NeocorRAG: Less Irrelevant Information, More Explicit Evidence, and More Effective Recall">
+  <meta name="twitter:description" content="WWW 2026: A novel RAG framework achieving SOTA performance via Evidence Chains.">
+  <meta name="twitter:image" content="static/images/f1.png">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <meta name="keywords" content="Retrieval-Augmented Generation, RAG, Evidence Chains, WWW 2026, NeocorRAG">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>NeocorRAG</title>
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro" rel="stylesheet">
+
+  <link rel="stylesheet" href="static/css/bulma.min.css">
+  <link rel="stylesheet" href="static/css/fontawesome.all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+  <link rel="stylesheet" href="static/css/index.css">
+
+  <script defer src="static/js/fontawesome.all.min.js"></script>
+  <script defer src="static/js/index.js"></script>
+</head>
+<body>
+
+  <section class="hero">
+    <div class="hero-body">
+      <div class="container is-max-desktop">
+        <div class="columns is-centered">
+          <div class="column has-text-centered">
+            <!-- Title -->
+            <h1 class="title is-1 publication-title">NeocorRAG</h1>
+            
+            <h2 class="title is-4">Less Irrelevant Information, More Explicit Evidence, and More Effective Recall via Evidence Chains</h2>
+            
+            <div class="is-size-5 publication-authors">
+              <!-- Authors -->
+              <span class="author-block">Shiyao Peng<sup>1</sup>,</span>
+              <span class="author-block">Qianhe Zheng<sup>1</sup>,</span>
+              <span class="author-block">Zhuodi Hao<sup>1</sup>,</span>
+              <span class="author-block">Zichen Tang<sup>1</sup>,</span>
+              <span class="author-block">Rongjin Li<sup>1</sup>,</span>
+              <br>
+              <span class="author-block">Qing Huang<sup>1</sup>,</span>
+              <span class="author-block">Jiayu Huang<sup>1</sup>,</span>
+              <span class="author-block">Jiacheng Liu<sup>1</sup>,</span>
+              <span class="author-block">Yifan Zhu<sup>1</sup>,</span>
+              <span class="author-block">Haihong E<sup>1*</sup>,</span>
+            </div>
+
+            <div class="is-size-6 publication-authors" style="margin-top: 10px;">
+              <span class="author-block"><sup>1</sup>Beijing University of Posts and Telecommunications, Beijing, China</span>
+            </div>
+
+            <div class="is-size-5 publication-authors">
+              <span class="author-block"><strong style="color: red;">WWW 2026</strong></span>
+              <span class="eql-cntrb"><small><br><sup>*</sup>Corresponding author.</small></span>
+            </div>
+
+            <div class="column has-text-centered">
+              <div class="publication-links">
+                <!-- Paper PDF link -->
+                <span class="link-block">
+                  <a href="static/pdfs/NeocorRAG_Camera_ready__WWW_2026_.pdf" target="_blank" rel="noopener" class="external-link button is-normal is-rounded is-dark">
+                    <span class="icon"><i class="fas fa-file-pdf"></i></span>
+                    <span>Paper</span>
+                  </a>
+                </span>
+
+                <!-- Arxiv PDF link -->
+                <span class="link-block">
+                  <a href="https://arxiv.org/abs/2604.27852" target="_blank" rel="noopener" class="external-link button is-normal is-rounded is-dark">
+                    <span class="icon"><i class="ai ai-arxiv"></i></span>
+                    <span>arXiv</span>
+                  </a>
+                </span>
+
+                <!-- Github link -->
+                <span class="link-block">
+                  <a href="https://github.com/coverdpsy/NeocorRAG" target="_blank" rel="noopener" class="external-link button is-normal is-rounded is-dark">
+                    <span class="icon"><i class="fab fa-github"></i></span>
+                    <span>Code</span>
+                  </a>
+                </span>
+
+                <!-- ACM DL / WWW 2026 link -->
+                <span class="link-block">
+                  <a href="https://dl.acm.org/doi/10.1145/3774904.3792093" target="_blank" rel="noopener" class="external-link button is-normal is-rounded is-dark">
+                    <span class="icon"><i class="ai ai-acm"></i></span>
+                    <span>WWW 2026</span>
+                  </a>
+                </span>
+
+                <!-- Poster link -->
+                <span class="link-block">
+                  <a href="static/pdfs/NeocorRAG-poster.pdf" target="_blank" rel="noopener" class="external-link button is-normal is-rounded is-dark">
+                    <span class="icon"><i class="fas fa-image"></i></span>
+                    <span>Poster</span>
+                  </a>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Key Figures -->
+  <section class="hero is-small">
+    <div class="hero-body">
+      <div class="container">
+        <h2 class="title is-3 has-text-centered">Key Figures</h2>
+        <div class="figure-carousel">
+          <button class="carousel-control prev" type="button" aria-label="Previous figure">
+            <i class="fas fa-chevron-left"></i>
+          </button>
+          <div class="carousel-track">
+            <figure class="carousel-slide active">
+              <img src="static/images/f1.png" alt="NeocorRAG Figure 1"/>
+              <figcaption>
+                <strong>Figure 1:</strong> The inadequacy of recall metrics in capturing retrieval quality misleads RAG optimization. <strong>(Left)</strong> As Recall@5 improves, the Recall Conversion Rate (RCR) exhibits a near-linear decay. <strong>(Right)</strong> For retrieved texts both with Recall@3=1, the upper example contains interfering information while the lower one contains only irrelevant information, leading to different QA results.
+              </figcaption>
+            </figure>
+            <figure class="carousel-slide">
+              <img src="static/images/f2.png" alt="NeocorRAG Figure 2"/>
+              <figcaption>
+                <strong>Figure 2:</strong> Comparison of existing methods based on our proposed retrieval quality optimization criteria. Structure-Enhanced methods excel in comprehensiveness but introduce noise. Reasoning-Enhanced methods improve noise suppression but lack comprehensiveness. Our NeocorRAG simultaneously satisfies all three criteria.
+              </figcaption>
+            </figure>
+            <figure class="carousel-slide">
+              <img src="static/images/f3.png" alt="NeocorRAG Figure 3"/>
+              <figcaption>
+                <strong>Figure 3:</strong> The overall framework of NeocorRAG. <strong>(a)</strong> Candidate Evidence Space Identification via activation-based search. <strong>(b)</strong> Precise Evidence Chain Generation via constrained decoding on a prefix tree. <strong>(c)</strong> Retrieved Context Optimization using evidence chains to filter noise.
+              </figcaption>
+            </figure>
+            <figure class="carousel-slide">
+              <img src="static/images/t1.png" alt="NeocorRAG Table 1"/>
+              <figcaption>
+                <strong>Table 1:</strong> Overall Performance on Classical QA Benchmarks. We report passage Recall@5 (R5), answer F1 score (F1), and RCR@5 (RCR). NeocorRAG achieves SOTA on both 3B and 70B models.
+              </figcaption>
+            </figure>
+          </div>
+          <button class="carousel-control next" type="button" aria-label="Next figure">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+          <div class="carousel-dots">
+            <button class="carousel-dot active" type="button" aria-label="Figure 1"></button>
+            <button class="carousel-dot" type="button" aria-label="Figure 2"></button>
+            <button class="carousel-dot" type="button" aria-label="Figure 3"></button>
+            <button class="carousel-dot" type="button" aria-label="Table 1"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- End Key Figures -->
+
+  <!-- Paper abstract -->
+  <section class="section hero is-light">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered has-text-centered">
+        <div class="column is-four-fifths">
+          <h2 class="title is-3">Abstract</h2>
+          <div class="content has-text-justified">
+            <p>
+              While precise recall is a core objective in Retrieval-Augmented Generation (RAG), a critical oversight persists in the field: improvements in retrieval performance do not consistently translate to commensurate gains in downstream reasoning. To diagnose this gap, we propose the <strong>Recall Conversion Rate (RCR)</strong>, a novel evaluation metric to quantify the contribution of retrieval to reasoning accuracy. Our quantitative analysis of mainstream RAG methods reveals that as <strong>Recall@5</strong> improves, the RCR exhibits a near-linear decay. We identify the neglect of retrieval quality in these methods as the underlying cause. Conversely, approaches focusing solely on quality optimization often suffer from inferior recall performance. Both categories lack a comprehensive understanding of retrieval quality optimization, resulting in a trade-off dilemma.
+            </p>
+            <p>
+              To address these challenges, we propose <strong>comprehensive retrieval quality optimization criteria</strong> and introduce the <strong>NeocorRAG</strong> framework. This framework achieves holistic retrieval quality optimization by systematically mining and utilizing <strong>Evidence Chains</strong>. Specifically, NeocorRAG first employs an innovative activated search algorithm to obtain a refined candidate space. It then ensures precise evidence chain generation via constrained decoding. Finally, the retrieved set of evidence chains guides the retrieval optimization process. Evaluated on benchmarks including HotpotQA, 2WikiMultiHopQA, Musique, and NQ, NeocorRAG achieves <strong>SOTA</strong> performance on both 3B and 70B parameter models, while consuming less than 20% of the tokens used by comparable methods. This study presents an efficient, training-free paradigm for RAG enhancement that effectively optimizes retrieval quality while maintaining high recall. Our code is released at <a href="https://github.com/coverdpsy/NeocorRAG" target="_blank" rel="noopener">https://github.com/coverdpsy/NeocorRAG</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- End paper abstract -->
+
+  <!-- Poster Section -->
+  <section class="hero is-small">
+    <div class="hero-body">
+      <div class="container">
+        <h2 class="title">Poster</h2>
+        <div style="text-align: center;">
+          <iframe src="static/pdfs/NeocorRAG-poster.pdf" width="100%" height="800" style="border: 1px solid #ddd; border-radius: 8px;" title="NeocorRAG Poster"></iframe>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- End Poster Section -->
+
+  <!-- Paper PDF Viewer -->
+  <section class="hero is-small is-light">
+    <div class="hero-body">
+      <div class="container">
+        <h2 class="title">Paper</h2>
+        <div style="text-align: center; margin-bottom: 15px;">
+          <a href="static/pdfs/NeocorRAG_Camera_ready__WWW_2026_.pdf" target="_blank" rel="noopener" class="button is-link is-rounded">
+            <span class="icon"><i class="fas fa-download"></i></span>
+            <span>Download PDF</span>
+          </a>
+        </div>
+        <iframe src="static/pdfs/NeocorRAG_Camera_ready__WWW_2026_.pdf" width="100%" height="1200" style="border: 1px solid #ddd; border-radius: 8px;" title="NeocorRAG Paper PDF"></iframe>
+      </div>
+    </div>
+  </section>
+  <!-- End Paper PDF Viewer -->
+
+  <!-- BibTex citation -->
+  <section class="section" id="BibTeX">
+    <div class="container is-max-desktop content">
+      <h2 class="title">BibTeX</h2>
+      <pre><code>@inproceedings{peng2025neocorrag,
+  title={NeocorRAG: Less Irrelevant Information, More Explicit Evidence, and More Effective Recall via Evidence Chains},
+  author={Peng, Shiyao and Zheng, Qianhe and Hao, Zhuodi and Tang, Zichen and Li, Rongjin and Huang, Qing and Huang, Jiayu and Liu, Jiacheng and Zhu, Yifan and E, Haihong},
+  booktitle={Proceedings of the ACM Web Conference 2026 (WWW '26)},
+  year={2026},
+  publisher={ACM},
+  url={https://github.com/coverdpsy/NeocorRAG}
+}</code></pre>
+    </div>
+  </section>
+  <!-- End BibTex citation -->
+
+  <footer class="footer">
+    <div class="container">
+      <div class="columns is-centered">
+        <div class="column is-8">
+          <div class="content">
+            <p>
+              This page was built using the <a href="https://github.com/eliahuhorwitz/Academic-project-page-template" target="_blank" rel="noopener">Academic Project Page Template</a>.
+              <br> This website is licensed under a <a rel="license noopener" href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank">Creative Commons Attribution-ShareAlike 4.0 International License</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>
